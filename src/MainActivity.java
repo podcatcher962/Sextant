@@ -96,6 +96,17 @@ public class MainActivity extends Activity {
         // 自测入口：--es dir /sdcard/Download/Samples 直接落到某个目录
         String d = getIntent() == null ? null : getIntent().getStringExtra("dir");
         if (d != null && new File(d).isDirectory()) open(new File(d));
+        // 演示/截图入口：--es search 关键词 直接落到搜索态（MIUI 拦 input tap，敲不进字）
+        String q = getIntent() == null ? null : getIntent().getStringExtra("search");
+        if (q != null && q.length() > 0 && cur != null) {
+            enterSearch();
+            searchEdit.setText(q);
+            try {
+                getWindow().setSoftInputMode(
+                        android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            } catch (Throwable t) { }
+            hideKeyboard();
+        }
         // 自测入口：adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about
         // InfoActivity 不对外导出，靠主界面转发，省得为调试开一个口子
         String p = getIntent() == null ? null : getIntent().getStringExtra(InfoActivity.PAGE);

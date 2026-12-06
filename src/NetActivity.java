@@ -74,7 +74,7 @@ public class NetActivity extends Activity {
         r.path = a[3];
         r.user = a[4];
         r.pass = a[5];
-        r.name = r.host;
+        r.name = a.length > 8 && a[8].length() > 0 ? a[8] : r.host;
         return r;
     }
 

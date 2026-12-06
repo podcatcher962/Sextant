@@ -117,7 +117,10 @@ adb shell am start -n cn.lanlan.sextant/.MainActivity --es page help
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page legal
 # 直接落到某个目录
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download
-# 网络存储：type 0=SMB 1=WebDAV 2=FTP 3=SFTP，末段 1 表示进去自动跑一遍增删改查
+# 直接落到搜索态（MIUI 拦 input tap，敲不进字，只能这么进）
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard --es search 备忘
+# 网络存储：type 0=SMB 1=WebDAV 2=FTP 3=SFTP，末段 1 表示进去自动跑一遍增删改查，
+# 第 9 段可选，是显示名（留空就用地址）
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page net \
   --es quick '1|127.0.0.1|8099|/|lan|sextant||1'
 # 压缩包：--ez selftest true 会自己解压到 _selftest_out 并把结果写进 logcat
