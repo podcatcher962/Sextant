@@ -63,9 +63,9 @@ public class DavStore implements Store {
         h.put("Content-Type", "application/xml; charset=utf-8");
         Http.Resp resp = Http.req("PROPFIND", url(dir, true), h, body.getBytes("UTF-8"),
                 r.insecure);
-        if (resp.code == 401) throw new Exception("用户名或密码不对（401）");
-        if (resp.code == 404) throw new Exception("路径不存在（404）：" + dir);
-        if (resp.code >= 400) throw new Exception("服务器返回 " + resp.code);
+        if (resp.code == 401) throw new Exception(L.t("用户名或密码不对（401）", "Wrong username or password (401)"));
+        if (resp.code == 404) throw new Exception(L.t("路径不存在（404）：", "Path not found (404): ") + dir);
+        if (resp.code >= 400) throw new Exception(L.t("服务器返回 ", "Server returned ") + resp.code);
         return parse(resp.body, self);
     }
 
@@ -124,7 +124,7 @@ public class DavStore implements Store {
         FileOutputStream fo = new FileOutputStream(dst);
         try {
             Http.Resp resp = Http.down("GET", url(path, false), head(), fo, r.insecure);
-            if (resp.code >= 400) throw new Exception("下载失败：" + resp.code);
+            if (resp.code >= 400) throw new Exception(L.t("下载失败：", "Download failed: ") + resp.code);
         } finally {
             try {
                 fo.close();
@@ -141,7 +141,7 @@ public class DavStore implements Store {
         FileInputStream in = new FileInputStream(src);
         try {
             Http.Resp resp = Http.up("PUT", url(path, false), h, in, src.length(), r.insecure);
-            if (resp.code >= 400) throw new Exception("上传失败：" + resp.code);
+            if (resp.code >= 400) throw new Exception(L.t("上传失败：", "Upload failed: ") + resp.code);
         } finally {
             try {
                 in.close();
@@ -155,14 +155,14 @@ public class DavStore implements Store {
     public void mkdir(String path) throws Exception {
         Http.Resp resp = Http.req("MKCOL", url(path, false), head(), null, r.insecure);
         if (resp.code >= 400 && resp.code != 405) {
-            throw new Exception("新建文件夹失败：" + resp.code);
+            throw new Exception(L.t("新建文件夹失败：", "Create folder failed: ") + resp.code);
         }
     }
 
     @Override
     public void rm(String path, boolean dir) throws Exception {
         Http.Resp resp = Http.req("DELETE", url(path, dir), head(), null, r.insecure);
-        if (resp.code >= 400) throw new Exception("删除失败：" + resp.code);
+        if (resp.code >= 400) throw new Exception(L.t("删除失败：", "Delete failed: ") + resp.code);
     }
 
     @Override
@@ -171,7 +171,7 @@ public class DavStore implements Store {
         h.put("Destination", base + encPath(to));
         h.put("Overwrite", "T");
         Http.Resp resp = Http.req("MOVE", url(from, false), h, null, r.insecure);
-        if (resp.code >= 400) throw new Exception("改名失败：" + resp.code);
+        if (resp.code >= 400) throw new Exception(L.t("改名失败：", "Rename failed: ") + resp.code);
     }
 
     @Override

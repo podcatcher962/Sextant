@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -87,6 +88,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        L.load(this);
+        // 自测入口：--es lang en|zh 直接定语言。MIUI 没开「USB 调试（安全设置）」时
+        // input tap 会被拦，只能靠参数切换，截图也靠它
+        String lg = getIntent() == null ? null : getIntent().getStringExtra("lang");
+        if (lg != null) L.save(this, "en".equals(lg));
         Ui.init(this);
         if (Build.VERSION.SDK_INT >= 23) {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
@@ -164,7 +170,7 @@ public class MainActivity extends Activity {
                     startActivityForResult(
                             new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION), REQ_PERM);
                 } catch (Throwable t2) {
-                    toast("请到系统设置里给 Sextant 开「所有文件访问权限」");
+                    toast(L.t("请到系统设置里给 Sextant 开「所有文件访问权限」", "Please give Sextant 'All files access' in system settings"));
                 }
             }
         } else if (Build.VERSION.SDK_INT >= 23) {
@@ -211,7 +217,7 @@ public class MainActivity extends Activity {
         list.setClipToPadding(false);
 
         empty = new TextView(this);
-        empty.setText("这个文件夹是空的");
+        empty.setText(L.t("这个文件夹是空的", "This folder is empty"));
         empty.setTextColor(Ui.DIM);
         empty.setTextSize(14f);
         empty.setGravity(Gravity.CENTER);
@@ -320,6 +326,9 @@ public class MainActivity extends Activity {
             public void onClick(View v) { showMore(v); }
         }));
 
+        // 语言开关放最右，浅蓝底 + 蓝字，比图标显眼：现在是中文就写 EN，反之写「中」
+        normalGroup.addView(langBtn());
+
         bar.addView(normalGroup);
 
         searchGroup = new LinearLayout(this);
@@ -334,7 +343,7 @@ public class MainActivity extends Activity {
         searchEdit.setTextColor(Ui.INK);
         searchEdit.setHintTextColor(Ui.DIM);
         searchEdit.setBackgroundColor(0x00000000);
-        searchEdit.setHint("搜索当前文件夹");
+        searchEdit.setHint(L.t("搜索当前文件夹", "Search this folder"));
         searchEdit.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         searchEdit.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
         searchEdit.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
@@ -352,7 +361,7 @@ public class MainActivity extends Activity {
         searchGroup.addView(searchEdit);
 
         TextView cancel = new TextView(this);
-        cancel.setText("取消");
+        cancel.setText(L.t("取消", "Cancel"));
         cancel.setTextSize(14f);
         cancel.setTextColor(Ui.ACCENT);
         cancel.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
@@ -366,6 +375,40 @@ public class MainActivity extends Activity {
         return bar;
     }
 
+    /** 顶栏最右的语言胶囊。点一下切到另一种语言，重建界面但留在当前目录。 */
+    private TextView langBtn() {
+        TextView tv = new TextView(this);
+        tv.setText(L.toggleLabel());
+        tv.setTextSize(12f);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setTextColor(Ui.ACCENT);
+        tv.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Ui.ACCENT_BG);
+        g.setCornerRadius(Ui.dp(this, 11));
+        tv.setBackground(g);
+        tv.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WC, WC);
+        lp.leftMargin = Ui.dp(this, 2);
+        lp.rightMargin = Ui.dp(this, 3);
+        tv.setLayoutParams(lp);
+        tv.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { switchLang(); }
+        });
+        return tv;
+    }
+
+    /** 切语言：记住选择，然后带着当前目录重开一次，看起来像原地换了一身字。 */
+    private void switchLang() {
+        L.save(this, !L.en);
+        Intent i = new Intent(this, MainActivity.class);
+        if (cur != null) i.putExtra("dir", cur.getAbsolutePath());
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        finish();
+        startActivity(i);
+        overridePendingTransition(0, 0);
+    }
+
     private LinearLayout makePermBanner() {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.HORIZONTAL);
@@ -375,14 +418,14 @@ public class MainActivity extends Activity {
         b.setVisibility(View.GONE);
 
         TextView t = new TextView(this);
-        t.setText("需要「所有文件访问权限」才能看到文件");
+        t.setText(L.t("需要「所有文件访问权限」才能看到文件", "'All files access' is needed to show your files"));
         t.setTextSize(13f);
         t.setTextColor(0xFF8A6D3B);
         t.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
         b.addView(t);
 
         TextView go = new TextView(this);
-        go.setText("去开启");
+        go.setText(L.t("去开启", "Turn on"));
         go.setTextSize(13f);
         go.setTextColor(Ui.ACCENT);
         go.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), 0, Ui.dp(this, 6));
@@ -406,18 +449,18 @@ public class MainActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setPadding(0, 0, 0, Ui.dp(this, 6));
 
-        btnRename = barBtn("重命名", Ui.INK, new View.OnClickListener() {
+        btnRename = barBtn(L.t("重命名", "Rename"), Ui.INK, new View.OnClickListener() {
             public void onClick(View v) { doRename(); }
         });
         bar.addView(btnRename);
-        btnProps = barBtn("属性", Ui.INK, new View.OnClickListener() {
+        btnProps = barBtn(L.t("属性", "Info"), Ui.INK, new View.OnClickListener() {
             public void onClick(View v) { doProps(); }
         });
         bar.addView(btnProps);
-        bar.addView(barBtn("分享", Ui.INK, new View.OnClickListener() {
+        bar.addView(barBtn(L.t("分享", "Share"), Ui.INK, new View.OnClickListener() {
             public void onClick(View v) { doShare(); }
         }));
-        bar.addView(barBtn("删除", 0xFFD9534F, new View.OnClickListener() {
+        bar.addView(barBtn(L.t("删除", "Delete"), 0xFFD9534F, new View.OnClickListener() {
             public void onClick(View v) { doDelete(); }
         }));
 
@@ -476,7 +519,7 @@ public class MainActivity extends Activity {
         if (cur == null) return;
         String n = cur.getName();
         if (n.length() == 0) n = cur.getAbsolutePath();
-        if ("0".equals(n)) n = "内部存储";
+        if ("0".equals(n)) n = L.t("内部存储", "Internal storage");
         tvTitle.setText(n);
         btnBack.setAlpha(cur.getParentFile() == null ? 0.3f : 1f);
         boolean crumbs = !selecting && !inSearch;
@@ -509,7 +552,7 @@ public class MainActivity extends Activity {
         }
         if (lastCount >= 0) {
             TextView c = new TextView(this);
-            c.setText("· " + lastCount + " 项");
+            c.setText(L.t("· " + lastCount + " 项", "· " + lastCount + " items"));
             c.setTextSize(11f);
             c.setTextColor(Ui.DIM);
             c.setSingleLine(true);
@@ -548,7 +591,7 @@ public class MainActivity extends Activity {
     }
 
     private String labelOf(File f) {
-        if (f.equals(Environment.getExternalStorageDirectory())) return "内部存储";
+        if (f.equals(Environment.getExternalStorageDirectory())) return L.t("内部存储", "Internal storage");
         String n = f.getName();
         return n.length() == 0 ? "/" : n;
     }
@@ -556,7 +599,7 @@ public class MainActivity extends Activity {
     private String prettyPath(File f) {
         String p = f.getAbsolutePath();
         String root = Environment.getExternalStorageDirectory().getAbsolutePath();
-        if (p.startsWith(root)) p = "内部存储" + p.substring(root.length());
+        if (p.startsWith(root)) p = L.t("内部存储", "Internal storage") + p.substring(root.length());
         return p.replace("/", " › ");
     }
 
@@ -587,7 +630,7 @@ public class MainActivity extends Activity {
                         items.clear();
                         items.addAll(out);
                         adapter.setData(items);
-                        empty.setText("这个文件夹是空的");
+                        empty.setText(L.t("这个文件夹是空的", "This folder is empty"));
                         lastCount = out.size();
                         if (!selecting) rebuildCrumbs();
                     }
@@ -611,7 +654,7 @@ public class MainActivity extends Activity {
         normalGroup.setVisibility(View.GONE);
         searchGroup.setVisibility(View.VISIBLE);
         searchStatus.setVisibility(View.VISIBLE);
-        searchStatus.setText("输入关键词，在当前文件夹里连子文件夹一起找");
+        searchStatus.setText(L.t("输入关键词，在当前文件夹里连子文件夹一起找", "Type to search this folder and its subfolders"));
         searchEdit.setText("");
         lastQuery = "";
         lastCount = -1;
@@ -651,14 +694,14 @@ public class MainActivity extends Activity {
     private void runSearch(final String q) {
         if (!inSearch) return;
         if (q.length() == 0) {
-            searchStatus.setText("输入关键词，在当前文件夹里连子文件夹一起找");
+            searchStatus.setText(L.t("输入关键词，在当前文件夹里连子文件夹一起找", "Type to search this folder and its subfolders"));
             load();
             return;
         }
         final int gen = ++searchGen;
         final File base = cur;
         final boolean hid = showHidden;
-        searchStatus.setText("搜索中…");
+        searchStatus.setText(L.t("搜索中…", "Searching…"));
         new Thread(new Runnable() {
             public void run() {
                 final ArrayList<Entry> out = new ArrayList<Entry>();
@@ -670,12 +713,12 @@ public class MainActivity extends Activity {
                         items.clear();
                         items.addAll(out);
                         adapter.setData(items);
-                        empty.setText("没有匹配的文件");
+                        empty.setText(L.t("没有匹配的文件", "No matching files"));
                         lastCount = -1;
                         searchStatus.setText(out.isEmpty()
-                                ? "没有匹配的文件"
-                                : "找到 " + out.size() + " 项"
-                                  + (out.size() >= 400 ? "（只列前 400 项，再精确一点）" : ""));
+                                ? L.t("没有匹配的文件", "No matching files")
+                                : L.t("找到 " + out.size() + " 项", out.size() + " found")
+                                  + (out.size() >= 400 ? L.t("（只列前 400 项，再精确一点）", " (first 400 shown, try a narrower word)") : ""));
                     }
                 });
             }
@@ -710,7 +753,7 @@ public class MainActivity extends Activity {
         String parent = f.getParent();
         if (parent == null || cur == null) return "";
         String base = cur.getAbsolutePath();
-        if (parent.equals(base)) return "当前文件夹";
+        if (parent.equals(base)) return L.t("当前文件夹", "this folder");
         if (parent.startsWith(base + "/")) return parent.substring(base.length() + 1);
         return parent;
     }
@@ -746,7 +789,7 @@ public class MainActivity extends Activity {
         try {
             startActivity(i);
         } catch (Throwable t) {
-            toast("没有能打开这种文件的应用");
+            toast(L.t("没有能打开这种文件的应用", "No app can open this file"));
         }
     }
 
@@ -783,7 +826,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateSelectHeader() {
-        tvTitle.setText("已选 " + sel.size() + " 项");
+        tvTitle.setText(L.t("已选 " + sel.size() + " 项", sel.size() + " selected"));
         // 多选时第二行让位给「路径 · 合计大小」，面包屑先收起来
         crumbScroll.setVisibility(View.GONE);
         tvCrumb.setVisibility(View.VISIBLE);
@@ -806,12 +849,12 @@ public class MainActivity extends Activity {
     private void doRename() {
         if (sel.size() != 1) return;
         final File f = new File(sel.iterator().next());
-        prompt("重命名", f.getName(), 2, new Once() {
+        prompt(L.t("重命名", "Rename"), f.getName(), 2, new Once() {
             public void on(String v) {
                 String name = v.trim();
                 if (name.length() == 0 || name.equals(f.getName())) return;
                 if (!FileOp.rename(f, name)) {
-                    toast("改不了：可能重名，或者没有写权限");
+                    toast(L.t("改不了：可能重名，或者没有写权限", "Can't rename: name taken or no write permission"));
                     return;
                 }
                 exitSelect();
@@ -824,12 +867,12 @@ public class MainActivity extends Activity {
         if (sel.isEmpty()) return;
         final ArrayList<String> paths = new ArrayList<String>(sel);
         final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle("删除 " + paths.size() + " 项")
-                .setMessage("删掉就找不回来了。")
-                .setPositiveButton("删除", new DialogInterface.OnClickListener() {
+                .setTitle(L.t("删除 " + paths.size() + " 项", "Delete " + paths.size() + " items"))
+                .setMessage(L.t("删掉就找不回来了。", "Deleted files can't be recovered."))
+                .setPositiveButton(L.t("删除", "Delete"), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) { runDelete(paths); }
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(L.t("取消", "Cancel"), null)
                 .create();
         dlg.setOnShowListener(new DialogInterface.OnShowListener() {
             public void onShow(DialogInterface d) {
@@ -840,7 +883,7 @@ public class MainActivity extends Activity {
     }
 
     private void runDelete(final ArrayList<String> paths) {
-        toast("正在删除…");
+        toast(L.t("正在删除…", "Deleting…"));
         new Thread(new Runnable() {
             public void run() {
                 int n = 0;
@@ -848,7 +891,7 @@ public class MainActivity extends Activity {
                 final int nn = n;
                 ui.post(new Runnable() {
                     public void run() {
-                        toast("已删除 " + nn + " 项");
+                        toast(L.t("已删除 " + nn + " 项", "Deleted " + nn + " items"));
                         exitSelect();
                         reload();
                     }
@@ -873,21 +916,21 @@ public class MainActivity extends Activity {
         }
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
-            startActivity(Intent.createChooser(i, "分享到"));
+            startActivity(Intent.createChooser(i, L.t("分享到", "Share with")));
         } catch (Throwable t) {
-            toast("没有可以接收的应用");
+            toast(L.t("没有可以接收的应用", "No app can receive this"));
         }
     }
 
     private void doMkdir() {
         if (cur == null) return;
-        prompt("新建文件夹", "新建文件夹", 1, new Once() {
+        prompt(L.t("新建文件夹", "New folder"), L.t("新建文件夹", "New folder"), 1, new Once() {
             public void on(String v) {
                 String name = v.trim();
                 if (name.length() == 0) return;
                 File d = new File(cur, name);
-                if (d.exists()) { toast("这个名字已经有了"); return; }
-                if (!d.mkdirs()) { toast("建不了，可能没有写权限"); return; }
+                if (d.exists()) { toast(L.t("这个名字已经有了", "That name is already taken")); return; }
+                if (!d.mkdirs()) { toast(L.t("建不了，可能没有写权限", "Can't create: no write permission")); return; }
                 reload();
             }
         });
@@ -898,7 +941,7 @@ public class MainActivity extends Activity {
     private void doProps() {
         if (sel.size() != 1) return;
         final File f = new File(sel.iterator().next());
-        if (!f.exists()) { toast("这个文件已经不在了"); return; }
+        if (!f.exists()) { toast(L.t("这个文件已经不在了", "That file is gone")); return; }
         final boolean dir = f.isDirectory();
         String name = f.getName().length() == 0 ? f.getAbsolutePath() : f.getName();
 
@@ -907,21 +950,21 @@ public class MainActivity extends Activity {
         int p = Ui.dp(this, 20);
         box.setPadding(p, Ui.dp(this, 6), p, Ui.dp(this, 2));
 
-        box.addView(propLine("名称", name));
-        box.addView(propLine("类型", Ui.typeName(Ui.extOf(name), dir)));
-        box.addView(propLine("位置", f.getParent() == null ? "—" : f.getParent()));
-        final PRow sizeRow = propLine("大小", dir ? "正在统计…" : Ui.size(f.length()));
+        box.addView(propLine(L.t("名称", "Name"), name));
+        box.addView(propLine(L.t("类型", "Type"), Ui.typeName(Ui.extOf(name), dir)));
+        box.addView(propLine(L.t("位置", "Location"), f.getParent() == null ? "—" : f.getParent()));
+        final PRow sizeRow = propLine(L.t("大小", "Size"), dir ? L.t("正在统计…", "Calculating…") : Ui.size(f.length()));
         box.addView(sizeRow);
-        final PRow countRow = dir ? propLine("包含", "正在统计…") : null;
+        final PRow countRow = dir ? propLine(L.t("包含", "Contains"), L.t("正在统计…", "Calculating…")) : null;
         if (countRow != null) box.addView(countRow);
-        box.addView(propLine("修改", Ui.stamp(f.lastModified())));
-        box.addView(propLine("权限", (f.canRead() ? "可读" : "不可读")
-                + " · " + (f.canWrite() ? "可写" : "不可写")));
+        box.addView(propLine(L.t("修改", "Modified"), Ui.stamp(f.lastModified())));
+        box.addView(propLine(L.t("权限", "Permissions"), (f.canRead() ? L.t("可读", "readable") : L.t("不可读", "not readable"))
+                + " · " + (f.canWrite() ? L.t("可写", "writable") : L.t("不可写", "not writable"))));
 
         new AlertDialog.Builder(this)
-                .setTitle("属性")
+                .setTitle(L.t("属性", "Info"))
                 .setView(box)
-                .setPositiveButton("好", null)
+                .setPositiveButton(L.t("好", "OK"), null)
                 .show();
 
         if (!dir) return;
@@ -932,7 +975,7 @@ public class MainActivity extends Activity {
                 ui.post(new Runnable() {
                     public void run() {
                         sizeRow.val.setText(Ui.size(r[1]));
-                        if (countRow != null) countRow.val.setText(r[0] + " 个文件");
+                        if (countRow != null) countRow.val.setText(L.t(r[0] + " 个文件", r[0] + " files"));
                     }
                 });
             }
@@ -975,11 +1018,11 @@ public class MainActivity extends Activity {
     private void showSort(View anchor) {
         PopupMenu pm = new PopupMenu(this, anchor);
         android.view.Menu m = pm.getMenu();
-        m.add(0, 2, 0, "按名称").setCheckable(true).setChecked(sortMode == 0);
-        m.add(0, 3, 1, "按大小").setCheckable(true).setChecked(sortMode == 1);
-        m.add(0, 4, 2, "按时间").setCheckable(true).setChecked(sortMode == 2);
-        m.add(0, 5, 3, "按类型").setCheckable(true).setChecked(sortMode == 3);
-        m.add(0, 6, 4, asc ? "改为倒序" : "改为正序");
+        m.add(0, 2, 0, L.t("按名称", "Name")).setCheckable(true).setChecked(sortMode == 0);
+        m.add(0, 3, 1, L.t("按大小", "Size")).setCheckable(true).setChecked(sortMode == 1);
+        m.add(0, 4, 2, L.t("按时间", "Date")).setCheckable(true).setChecked(sortMode == 2);
+        m.add(0, 5, 3, L.t("按类型", "Type")).setCheckable(true).setChecked(sortMode == 3);
+        m.add(0, 6, 4, asc ? L.t("改为倒序", "Reverse order") : L.t("改为正序", "Forward order"));
         pm.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             public boolean onMenuItemClick(android.view.MenuItem it) {
                 return onMenu(it.getItemId());
@@ -993,15 +1036,15 @@ public class MainActivity extends Activity {
         PopupMenu pm = new PopupMenu(this, anchor);
         android.view.Menu m = pm.getMenu();
         if (selecting) {
-            m.add(0, 100, 0, "全选");
+            m.add(0, 100, 0, L.t("全选", "Select all"));
         } else {
-            m.add(0, 12, 0, "网络存储");
-            m.add(0, 1, 1, "新建文件夹");
-            m.add(0, 7, 2, "刷新");
-            m.add(0, 9, 3, "显示隐藏文件").setCheckable(true).setChecked(showHidden);
-            m.add(0, 10, 4, "使用说明");
-            m.add(0, 11, 5, "免责与许可");
-            m.add(0, 8, 6, "关于");
+            m.add(0, 12, 0, L.t("网络存储", "Network storage"));
+            m.add(0, 1, 1, L.t("新建文件夹", "New folder"));
+            m.add(0, 7, 2, L.t("刷新", "Refresh"));
+            m.add(0, 9, 3, L.t("显示隐藏文件", "Show hidden files")).setCheckable(true).setChecked(showHidden);
+            m.add(0, 10, 4, L.t("使用说明", "Help"));
+            m.add(0, 11, 5, L.t("免责与许可", "Terms & license"));
+            m.add(0, 8, 6, L.t("关于", "About"));
         }
         pm.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             public boolean onMenuItemClick(android.view.MenuItem it) {
@@ -1068,10 +1111,10 @@ public class MainActivity extends Activity {
         final AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setView(box)
-                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
+                .setPositiveButton(L.t("确定", "OK"), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) { cb.on(et.getText().toString()); }
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(L.t("取消", "Cancel"), null)
                 .create();
         dlg.setOnShowListener(new DialogInterface.OnShowListener() {
             public void onShow(DialogInterface d) {

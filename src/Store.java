@@ -46,7 +46,7 @@ public interface Store {
                 case Remote.SFTP:
                     return new SftpStore(r);
                 default:
-                    throw new Exception("不认识的类型：" + r.type);
+                    throw new Exception(L.t("不认识的类型：", "Unknown type: ") + r.type);
             }
         }
     }

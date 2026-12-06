@@ -3,6 +3,9 @@
 安卓本地文件管理。纯原生 Java，界面不依赖任何第三方库，APK 约 700 KB
 （体积主要来自四个协议与解压库：jsch、jcifs-ng、junrar、slf4j-api）。
 
+界面中英双语，首页顶栏右侧那个 `EN` / `中` 胶囊点一下就能换，选择会记住；
+第一次打开跟系统语言走。
+
 > 名字取「六分仪」：航海时拿在手里、对着目标量出自己在哪的仪器。
 > 文件管理器干的也是这件事——先知道自己站在哪一层，再决定往哪走。
 > 中文名暂时空着，先用英文。
@@ -16,6 +19,8 @@
 - 打开文件（交给系统里能处理它的应用）、分享（单个或批量）
 - 重命名（只选中主名，扩展名留着）、删除、新建文件夹
 - 长按进多选，批量删除 / 分享
+- **中英双语**：所有界面文字、菜单、对话框、错误提示、使用说明、关于、免责全部两套，
+  首页顶栏一键切换，不用去系统设置改语言
 - 隐藏文件默认不显示，菜单里可以打开
 - 图标全部现画：文件夹是夹子，文件按扩展名给底色（文档红、图片绿、音频橙、视频紫、压缩包棕）
 - **使用说明、免责与许可、关于**：应用内独立页面，不是一行 toast
@@ -27,6 +32,28 @@
   带 `../` 的条目会被挡掉
 
 ## 版本记录
+
+### 1.2.0（2026-12-06）
+
+界面双语。
+
+- 全部界面文字做成中英两套：主界面、菜单、对话框、属性表、网络存储、压缩包、
+  使用说明、关于、免责与许可，以及网络层的错误提示
+- **首页顶栏右侧加语言胶囊**（中文时显示 `EN`，英文时显示 `中`），点一下原地切换，
+  留在当前目录；其它页面顶栏也有，点了回首页
+- 选择记在 SharedPreferences；第一次打开跟系统语言，中文系统给中文，其它给英文
+- 英文日期用 `Dec 6` / `Dec 6, 2025`，不再出现「12月6日」
+- 顺手修：网络浏览页在根目录时，第二行原来重复显示配置名，现在显示 `/`
+
+本版实测（真机 Redmi K80 至尊版，Android 15）：
+
+| 项 | 结果 |
+|---|---|
+| 中文界面 | 首页 / 搜索 / 压缩包 / 关于 / 帮助 逐页截图核对，无英文残留 |
+| 英文界面 | 同上五页，无中文残留（文件夹名、文件名属于用户数据，不翻） |
+| 切回中文 | `--es lang zh` 与界面切换都正常 |
+| WebDAV 自测 | 英文模式下 `list=3 mkdir=ok put=ok get=21B mv=ok verify=ok rm=ok` 全过 |
+| 错误提示 | 连不存在的 FTP 端口，提示为 `Can't connect:` 换行接系统原文 |
 
 ### 1.1.0（2026-12-06）
 
@@ -89,7 +116,7 @@ python tools/fetch_libs.py
 
 export SEXTANT_ANDROID_BUILD=/path/to/android-build   # 含 dl/jdk-*、sdk/、*.keystore
 export SEXTANT_KS_PASS=你的签名口令
-python tools/build_apk.py 1.1.0 11000
+python tools/build_apk.py 1.2.0 12000
 ```
 
 `SEXTANT_ANDROID_BUILD` 下要能找到 `dl/jdk-17.0.13+11`、`sdk/`；签名文件默认取
@@ -117,6 +144,8 @@ adb shell am start -n cn.lanlan.sextant/.MainActivity --es page help
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page legal
 # 直接落到某个目录
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download
+# 指定界面语言（MIUI 没开「USB 调试（安全设置）」时 input tap 被拦，只能靠这个）
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard --es lang en
 # 直接落到搜索态（MIUI 拦 input tap，敲不进字，只能这么进）
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard --es search 备忘
 # 网络存储：type 0=SMB 1=WebDAV 2=FTP 3=SFTP，末段 1 表示进去自动跑一遍增删改查，
@@ -143,6 +172,7 @@ src/
   ArchiveActivity.java  ZIP / RAR 查看与解压
   EntryAdapter.java     ListView 适配器（行布局代码拼，无 XML）
   Entry.java            列表项
+  L.java                界面语言（L.t("中文","English")）
   Ui.java               配色、dp、图标绘制（无图片资源）
   FileOp.java           复制/移动/删除/重命名/唯一命名/mime
   FileBridge.java       自写的最小 FileProvider（framework 没有）
@@ -175,6 +205,7 @@ tools/
 4. 复制 / 移动（带进度与冲突处理）
 5. 长按交给自家软件：夜车厢播放、墨吟阅读、卷帙整理、言札转写
 6. 重复文件查找、SHA256 校验
+7. 深色主题
 
 ---
 

@@ -37,6 +37,7 @@ public class NetActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        L.load(this);
         // 自测入口：MIUI 不让 adb 点屏，只能靠参数把一条配置塞进来再直接进浏览页。
         // 格式 type|host|port|path|user|pass，type 用 0/1/2/3（SMB/WebDAV/FTP/SFTP）。
         String quick = getIntent() == null ? null : getIntent().getStringExtra("quick");
@@ -103,7 +104,7 @@ public class NetActivity extends Activity {
         }));
 
         TextView title = new TextView(this);
-        title.setText("网络存储");
+        title.setText(L.t("网络存储", "Network storage"));
         title.setTextSize(17f);
         title.setTextColor(Ui.INK);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -117,6 +118,7 @@ public class NetActivity extends Activity {
                 edit(null);
             }
         }));
+        bar.addView(Ui.langPill(this));
         root.addView(bar);
         root.addView(hairline());
 
@@ -128,7 +130,7 @@ public class NetActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
 
         empty = new TextView(this);
-        empty.setText("还没有添加网络存储。\n\n点右上角的加号，填上地址和账号，\n就能在手机上直接翻 SMB、WebDAV、FTP、SFTP。");
+        empty.setText(L.t("还没有添加网络存储。\n\n点右上角的加号，填上地址和账号，\n就能在手机上直接翻 SMB、WebDAV、FTP、SFTP。", "No network storage yet.\n\nTap + at the top right, enter an address and account,\nthen browse SMB, WebDAV, FTP and SFTP right on your phone."));
         empty.setTextSize(14f);
         empty.setTextColor(Ui.DIM);
         empty.setLineSpacing(Ui.dp(this, 4), 1f);
@@ -218,7 +220,7 @@ public class NetActivity extends Activity {
 
     private void menu(final Remote r) {
         new AlertDialog.Builder(this)
-                .setItems(new String[]{"编辑", "删除"}, new DialogInterface.OnClickListener() {
+                .setItems(new String[]{L.t("编辑", "Edit"), L.t("删除", "Delete")}, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int i) {
                         if (i == 0) {
                             edit(r);
@@ -232,10 +234,10 @@ public class NetActivity extends Activity {
 
     private void confirmDelete(final Remote r) {
         new AlertDialog.Builder(this)
-                .setTitle("删除这个存储？")
-                .setMessage("只删手机里保存的配置，服务器上的文件不动。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("删除", new DialogInterface.OnClickListener() {
+                .setTitle(L.t("删除这个存储？", "Remove this storage?"))
+                .setMessage(L.t("只删手机里保存的配置，服务器上的文件不动。", "Only the settings saved on this phone are removed. Files on the server stay."))
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .setPositiveButton(L.t("删除", "Delete"), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int i) {
                         List<Remote> all = Remote.load(NetActivity.this);
                         for (int k = all.size() - 1; k >= 0; k--) {
@@ -274,7 +276,7 @@ public class NetActivity extends Activity {
         typeView.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 new AlertDialog.Builder(NetActivity.this)
-                        .setTitle("类型")
+                        .setTitle(L.t("类型", "Type"))
                         .setSingleChoiceItems(Remote.TYPE_NAME, type,
                                 new DialogInterface.OnClickListener() {
                                     public void onClick(DialogInterface d, int i) {
@@ -292,31 +294,31 @@ public class NetActivity extends Activity {
                         .show();
             }
         });
-        box.addView(label("类型"));
+        box.addView(label(L.t("类型", "Type")));
         box.addView(typeView);
 
-        fName = field(box, "名称（随便起，留空就用地址）", r.name, InputType.TYPE_CLASS_TEXT);
-        fHost = field(box, "主机 / IP", r.host, InputType.TYPE_CLASS_TEXT);
-        fPort = field(box, "端口", String.valueOf(r.port > 0 ? r.port : Remote.DEF_PORT[type]),
+        fName = field(box, L.t("名称（随便起，留空就用地址）", "Name (anything; blank uses the address)"), r.name, InputType.TYPE_CLASS_TEXT);
+        fHost = field(box, L.t("主机 / IP", "Host / IP"), r.host, InputType.TYPE_CLASS_TEXT);
+        fPort = field(box, L.t("端口", "Port"), String.valueOf(r.port > 0 ? r.port : Remote.DEF_PORT[type]),
                 InputType.TYPE_CLASS_NUMBER);
-        fPath = field(box, "路径（留空是根）", r.path, InputType.TYPE_CLASS_TEXT);
-        fUser = field(box, "用户名", r.user, InputType.TYPE_CLASS_TEXT);
-        fPass = field(box, "密码", r.pass,
+        fPath = field(box, L.t("路径（留空是根）", "Path (blank = root)"), r.path, InputType.TYPE_CLASS_TEXT);
+        fUser = field(box, L.t("用户名", "Username"), r.user, InputType.TYPE_CLASS_TEXT);
+        fPass = field(box, L.t("密码", "Password"), r.pass,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
 
         domainBox = new LinearLayout(this);
         domainBox.setOrientation(LinearLayout.VERTICAL);
-        fDomain = field(domainBox, "域（SMB 可选，工作组一般填 WORKGROUP）", r.domain,
+        fDomain = field(domainBox, L.t("域（SMB 可选，工作组一般填 WORKGROUP）", "Domain (SMB only, usually WORKGROUP)"), r.domain,
                 InputType.TYPE_CLASS_TEXT);
         domainBox.setVisibility(type == Remote.SMB ? View.VISIBLE : View.GONE);
         box.addView(domainBox);
 
-        cPassive = check(box, "FTP 用被动模式（绝大多数服务器都要开）", r.passive);
-        cTls = check(box, "加密连接（WebDAV 走 https / FTP 走 FTPS）", r.tls);
-        cInsecure = check(box, "忽略证书错误（群晖这类自签证书才需要）", r.insecure);
+        cPassive = check(box, L.t("FTP 用被动模式（绝大多数服务器都要开）", "Passive mode for FTP (needed by most servers)"), r.passive);
+        cTls = check(box, L.t("加密连接（WebDAV 走 https / FTP 走 FTPS）", "Encrypted (https for WebDAV / FTPS for FTP)"), r.tls);
+        cInsecure = check(box, L.t("忽略证书错误（群晖这类自签证书才需要）", "Ignore certificate errors (self-signed certs only)"), r.insecure);
 
         TextView tip = new TextView(this);
-        tip.setText("密码存在应用自己的目录里，别的应用读不到；但只是编码保存，不是加密。");
+        tip.setText(L.t("密码存在应用自己的目录里，别的应用读不到；但只是编码保存，不是加密。", "The password sits in this app's private folder, unreadable by other apps. It is encoded, not encrypted."));
         tip.setTextSize(11.5f);
         tip.setTextColor(Ui.DIM);
         tip.setPadding(0, Ui.dp(this, 14), 0, 0);
@@ -325,10 +327,10 @@ public class NetActivity extends Activity {
         sv.addView(box);
 
         new AlertDialog.Builder(this)
-                .setTitle(src == null ? "添加网络存储" : "编辑")
+                .setTitle(src == null ? L.t("添加网络存储", "Add network storage") : L.t("编辑", "Edit"))
                 .setView(sv)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .setPositiveButton(L.t("保存", "Save"), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int i) {
                         save(r, src == null);
                     }
@@ -383,7 +385,7 @@ public class NetActivity extends Activity {
     private void save(Remote r, boolean isNew) {
         String host = fHost.getText().toString().trim();
         if (host.length() == 0) {
-            toast("主机不能空");
+            toast(L.t("主机不能空", "Host can't be empty"));
             return;
         }
         int port;

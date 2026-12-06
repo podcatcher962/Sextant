@@ -23,7 +23,7 @@ public class FileBridge extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         String path = uri.getPath();
-        if (path == null || path.length() < 2) throw new FileNotFoundException("空路径");
+        if (path == null || path.length() < 2) throw new FileNotFoundException(L.t("空路径", "Empty path"));
         File f = new File(path);
         int flags = ParcelFileDescriptor.MODE_READ_ONLY;
         if (mode != null && mode.contains("w")) {

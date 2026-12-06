@@ -225,6 +225,38 @@ public final class Ui {
         return bm;
     }
 
+    /**
+     * 语言胶囊：给各页顶栏最右用。点了切语言并回主界面。
+     * 浅蓝底 + 蓝字，比图标显眼，一眼知道能点。
+     */
+    public static android.widget.TextView langPill(final android.app.Activity a) {
+        android.widget.TextView tv = new android.widget.TextView(a);
+        tv.setText(L.toggleLabel());
+        tv.setTextSize(12f);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setTextColor(ACCENT);
+        tv.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable g =
+                new android.graphics.drawable.GradientDrawable();
+        g.setColor(ACCENT_BG);
+        g.setCornerRadius(dp(a, 11));
+        tv.setBackground(g);
+        tv.setPadding(dp(a, 10), dp(a, 5), dp(a, 10), dp(a, 5));
+        android.widget.LinearLayout.LayoutParams lp =
+                new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(a, 2);
+        lp.rightMargin = dp(a, 3);
+        tv.setLayoutParams(lp);
+        tv.setOnClickListener(new android.view.View.OnClickListener() {
+            public void onClick(android.view.View v) {
+                L.switchToMain(a, !L.en);
+            }
+        });
+        return tv;
+    }
+
     /** 应用标记：跟启动图标同款，深墨蓝圆角 + 白指北针。关于页顶上用。 */
     public static Bitmap appMark(Context c, int size) {
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
@@ -277,6 +309,12 @@ public final class Ui {
         c.setTimeInMillis(ms);
         java.util.Calendar now = java.util.Calendar.getInstance();
         boolean sameYear = c.get(java.util.Calendar.YEAR) == now.get(java.util.Calendar.YEAR);
+        if (L.en) {
+            // 英文用 Dec 6 / Dec 6, 2025，比 12月6日 好读
+            String md = new java.text.SimpleDateFormat("MMM d", java.util.Locale.US)
+                    .format(c.getTime());
+            return sameYear ? md : md + ", " + c.get(java.util.Calendar.YEAR);
+        }
         String md = String.format(java.util.Locale.US, "%d月%d日",
                 c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH));
         if (!sameYear) return c.get(java.util.Calendar.YEAR) + "年" + md;
@@ -298,18 +336,18 @@ public final class Ui {
 
     /** 类型的中文说法，属性页用。 */
     public static String typeName(String ext, boolean dir) {
-        if (dir) return "文件夹";
-        if (ext == null || ext.length() == 0) return "文件";
-        if (in(ext, DOC_EXT)) return "文档 · " + ext.toUpperCase();
-        if (in(ext, IMG_EXT)) return "图片 · " + ext.toUpperCase();
-        if (in(ext, AUD_EXT)) return "音频 · " + ext.toUpperCase();
-        if (in(ext, VID_EXT)) return "视频 · " + ext.toUpperCase();
-        if (in(ext, ZIP_EXT)) return "压缩包 · " + ext.toUpperCase();
-        if ("apk".equals(ext)) return "安装包 · APK";
+        if (dir) return L.t("文件夹", "Folder");
+        if (ext == null || ext.length() == 0) return L.t("文件", "File");
+        if (in(ext, DOC_EXT)) return L.t("文档 · ", "Document · ") + ext.toUpperCase();
+        if (in(ext, IMG_EXT)) return L.t("图片 · ", "Image · ") + ext.toUpperCase();
+        if (in(ext, AUD_EXT)) return L.t("音频 · ", "Audio · ") + ext.toUpperCase();
+        if (in(ext, VID_EXT)) return L.t("视频 · ", "Video · ") + ext.toUpperCase();
+        if (in(ext, ZIP_EXT)) return L.t("压缩包 · ", "Archive · ") + ext.toUpperCase();
+        if ("apk".equals(ext)) return L.t("安装包 · APK", "Package · APK");
         if ("txt".equals(ext) || "md".equals(ext) || "log".equals(ext)
                 || "json".equals(ext) || "xml".equals(ext) || "csv".equals(ext)) {
-            return "文本 · " + ext.toUpperCase();
+            return L.t("文本 · ", "Text · ") + ext.toUpperCase();
         }
-        return "文件 · " + ext.toUpperCase();
+        return L.t("文件 · ", "File · ") + ext.toUpperCase();
     }
 }

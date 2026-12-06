@@ -71,7 +71,8 @@ CLASSES = ("cn/lanlan/sextant/MainActivity", "cn/lanlan/sextant/EntryAdapter",
            "cn/lanlan/sextant/NetBrowseActivity", "cn/lanlan/sextant/ArchiveActivity",
            "cn/lanlan/sextant/Remote", "cn/lanlan/sextant/Http",
            "cn/lanlan/sextant/DavStore", "cn/lanlan/sextant/FtpStore",
-           "cn/lanlan/sextant/SftpStore", "cn/lanlan/sextant/SmbStore")
+           "cn/lanlan/sextant/SftpStore", "cn/lanlan/sextant/SmbStore",
+           "cn/lanlan/sextant/L")
 
 
 def dec(b):

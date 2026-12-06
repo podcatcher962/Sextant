@@ -63,7 +63,7 @@ public class EntryAdapter extends BaseAdapter {
 
         String meta;
         if (e.dir) {
-            meta = "文件夹";
+            meta = L.t("文件夹", "Folder");
         } else {
             String ext = Ui.extOf(e.name);
             meta = Ui.size(e.size);

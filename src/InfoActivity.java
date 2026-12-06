@@ -54,17 +54,18 @@ public class InfoActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        L.load(this);
         Ui.init(this);
         if (Build.VERSION.SDK_INT >= 23) {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         }
         String page = getIntent() == null ? ABOUT : getIntent().getStringExtra(PAGE);
         if (HELP.equals(page)) {
-            setContentView(scaffold("使用说明", helpBody()));
+            setContentView(scaffold(L.t("使用说明", "Help"), helpBody()));
         } else if (LEGAL.equals(page)) {
-            setContentView(scaffold("免责与许可", legalBody()));
+            setContentView(scaffold(L.t("免责与许可", "Terms & license"), legalBody()));
         } else {
-            setContentView(scaffold("关于", aboutBody()));
+            setContentView(scaffold(L.t("关于", "About"), aboutBody()));
             // 自测入口：--ez check true 进页面就自动点一次检查更新，省得手指点
             if (getIntent() != null && getIntent().getBooleanExtra("check", false)) {
                 updBtn.postDelayed(new Runnable() {
@@ -104,6 +105,7 @@ public class InfoActivity extends Activity {
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, WC, 1f);
         tp.leftMargin = dp(4);
         bar.addView(t, tp);
+        bar.addView(Ui.langPill(this));
         root.addView(bar);
 
         View line = new View(this);
@@ -150,14 +152,14 @@ public class InfoActivity extends Activity {
         c.addView(name, np);
 
         TextView ver = new TextView(this);
-        ver.setText("版本 " + verName());
+        ver.setText(L.t("版本 " + verName(), "Version " + verName()));
         ver.setTextSize(13f);
         ver.setTextColor(Ui.DIM);
         ver.setGravity(Gravity.CENTER);
         c.addView(ver, new LinearLayout.LayoutParams(MP, WC));
 
         TextView blurb = new TextView(this);
-        blurb.setText("本地文件管理 · 不上传、不收集、无广告");
+        blurb.setText(L.t("本地文件管理 · 不上传、不收集、无广告", "Local file management · no uploads, no tracking, no ads"));
         blurb.setTextSize(13.5f);
         blurb.setTextColor(Ui.SUB);
         blurb.setGravity(Gravity.CENTER);
@@ -165,7 +167,7 @@ public class InfoActivity extends Activity {
         bp.topMargin = dp(10);
         c.addView(blurb, bp);
 
-        final Button repo = button("打开 GitHub 仓库", true);
+        final Button repo = button(L.t("打开 GitHub 仓库", "Open GitHub repository"), true);
         repo.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { open(REPO_URL); }
         });
@@ -173,7 +175,7 @@ public class InfoActivity extends Activity {
         rp.topMargin = dp(24);
         c.addView(repo, rp);
 
-        final Button upd = button("检查更新", false);
+        final Button upd = button(L.t("检查更新", "Check for updates"), false);
         updBtn = upd;
         upd.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { checkUpdate(upd); }
@@ -184,25 +186,25 @@ public class InfoActivity extends Activity {
 
         c.addView(hair());
 
-        c.addView(head("仓库"));
+        c.addView(head(L.t("仓库", "Repository")));
         TextView addr = mono(REPO_URL.replace("https://", ""));
         addr.setTextIsSelectable(true);
         c.addView(addr);
 
-        c.addView(head("联网"));
-        c.addView(body("不联网也能用：本地浏览、搜索、改名、压缩包全部离线。"
-                + "会发请求的只有两处——你自己添加并点进去的网络存储，以及你按「检查更新」时"
-                + "向 GitHub 读一次公开版本号（8 秒超时，不带设备标识）。"
-                + "除此之外不上传、不收集、无广告。"));
+        c.addView(head(L.t("联网", "Network")));
+        c.addView(body(L.t("不联网也能用：本地浏览、搜索、改名、压缩包全部离线。", "Works fully offline: browsing, search, rename and archives never touch the network. ")
+                + L.t("会发请求的只有两处——你自己添加并点进去的网络存储，以及你按「检查更新」时", "Only two things ever go out — network storage you added and opened yourself, and ")
+                + L.t("向 GitHub 读一次公开版本号（8 秒超时，不带设备标识）。", "one public version check on GitHub when you tap Update (8s timeout, no device ID). ")
+                + L.t("除此之外不上传、不收集、无广告。", "Nothing else is uploaded, collected or advertised.")));
 
-        c.addView(head("许可"));
+        c.addView(head(L.t("许可", "License")));
         TextView lic = body("MIT License\nCopyright (c) 2026 Lanlan Eternal");
         lic.setTextColor(Ui.INK);
         c.addView(lic);
 
-        c.addView(body("本软件以 MIT 许可发布。欢迎任何人 fork、修改、再分发——包括做成你自己的版本，"
-                + "都不用事先告知作者。官方构建只在本仓库的 Releases 发布；其它账号下的同名项目"
-                + "由各自的作者维护，版本号与构建也由他们决定。"));
+        c.addView(body(L.t("本软件以 MIT 许可发布。欢迎任何人 fork、修改、再分发——包括做成你自己的版本，", "Released under the MIT License. Forking, modifying and redistributing are all welcome — ")
+                + L.t("都不用事先告知作者。官方构建只在本仓库的 Releases 发布；其它账号下的同名项目", "including shipping your own edition — with no need to ask first. Official builds are published ")
+                + L.t("由各自的作者维护，版本号与构建也由他们决定。", "only in this repository’s Releases; same-named projects under other accounts are maintained by their own authors, with their own version numbers and builds.")));
 
         TextView en = body("Released under the MIT License. Forking, modifying and redistributing "
                 + "are all welcome — including shipping your own edition — with no need to ask "
@@ -212,9 +214,10 @@ public class InfoActivity extends Activity {
         en.setTextSize(12.5f);
         en.setTextColor(Ui.DIM);
         en.setPadding(0, dp(10), 0, 0);
-        c.addView(en);
+        // 英文模式下面那段本来就是英文，再放一遍会重复
+        if (!L.en) c.addView(en);
 
-        Button more = button("完整许可与免责", false);
+        Button more = button(L.t("完整许可与免责", "Full license & disclaimer"), false);
         more.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { go(LEGAL); }
         });
@@ -238,76 +241,76 @@ public class InfoActivity extends Activity {
     private View helpBody() {
         LinearLayout c = column();
 
-        c.addView(head("浏览"));
-        c.addView(body("点文件夹进入下一层，点左上箭头回上一级。标题下面那行是路径，"
-                + "每一节都能点，点哪一节就直接跳到哪一层，不用一级级退。"));
+        c.addView(head(L.t("浏览", "Browsing")));
+        c.addView(body(L.t("点文件夹进入下一层，点左上箭头回上一级。标题下面那行是路径，", "Tap a folder to go in; tap the arrow at the top left to go back up. The line under the title is the path — ")
+                + L.t("每一节都能点，点哪一节就直接跳到哪一层，不用一级级退。", "every segment is tappable, so you can jump straight to any level instead of stepping back one by one.")));
 
-        c.addView(head("搜索"));
-        c.addView(body("顶栏放大镜 → 输入关键词。会在当前文件夹里连子文件夹一起找，"
-                + "边打边出结果。搜的是文件名，不读文件内容。"
-                + "结果第二行写着它藏在哪个子目录里。"));
+        c.addView(head(L.t("搜索", "Search")));
+        c.addView(body(L.t("顶栏放大镜 → 输入关键词。会在当前文件夹里连子文件夹一起找，", "Magnifier in the top bar → type a keyword. It searches the current folder and every subfolder, ")
+                + L.t("边打边出结果。搜的是文件名，不读文件内容。", "showing results as you type. It matches file names only, never file contents. ")
+                + L.t("结果第二行写着它藏在哪个子目录里。", "The second line of each result shows which subfolder it sits in.")));
 
-        c.addView(head("打开文件"));
-        c.addView(body("点文件交给系统默认应用打开，图片、音频、视频、文档都走系统那一套，"
-                + "不额外装解码器。"));
+        c.addView(head(L.t("打开文件", "Opening files")));
+        c.addView(body(L.t("点文件交给系统默认应用打开，图片、音频、视频、文档都走系统那一套，", "Tap a file and the system default app opens it. Images, audio, video and documents all go through ")
+                + L.t("不额外装解码器。", "the system stack — no bundled decoders.")));
 
-        c.addView(head("多选"));
-        c.addView(body("长按任意一项进入选择模式，之后点按可以增减。底栏会出现改名、属性、"
-                + "分享、删除；选中一项时改名和属性可用，选多项时这两个会变灰。"));
+        c.addView(head(L.t("多选", "Multi-select")));
+        c.addView(body(L.t("长按任意一项进入选择模式，之后点按可以增减。底栏会出现改名、属性、", "Long-press any item to start selecting; tap more items to add or remove. The bottom bar offers rename, info, ")
+                + L.t("分享、删除；选中一项时改名和属性可用，选多项时这两个会变灰。", "share and delete. Rename and info stay available for a single item and grey out for several.")));
 
-        c.addView(head("属性"));
-        c.addView(body("长按选中一项 → 底栏「属性」。看名称、类型、位置、大小、修改时间和读写权限。"
-                + "文件夹的大小要递归算，会先显示「正在统计」，一两秒后填上。"));
+        c.addView(head(L.t("属性", "File info")));
+        c.addView(body(L.t("长按选中一项 → 底栏「属性」。看名称、类型、位置、大小、修改时间和读写权限。", "Long-press one item → Info in the bottom bar. Shows name, type, location, size, modified time and read/write permission.")
+                + L.t("文件夹的大小要递归算，会先显示「正在统计」，一两秒后填上。", "Folder size is computed recursively: it says calculating first, then fills in a second or two later.")));
 
-        c.addView(head("新建文件夹"));
-        c.addView(body("右上「⋮」→ 新建文件夹。名字全选预填，直接打字就替换掉。"));
+        c.addView(head(L.t("新建文件夹", "New folder")));
+        c.addView(body(L.t("右上「⋮」→ 新建文件夹。名字全选预填，直接打字就替换掉。", "⋮ at the top right → New folder. The name comes pre-selected, so typing replaces it.")));
 
-        c.addView(head("改名"));
-        c.addView(body("长按进入多选 → 底栏「改名」。默认只选中主文件名，扩展名不会跟着被改掉，"
-                + "点「确定」生效。"));
+        c.addView(head(L.t("改名", "Rename")));
+        c.addView(body(L.t("长按进入多选 → 底栏「改名」。默认只选中主文件名，扩展名不会跟着被改掉，", "Long-press to select → Rename in the bottom bar. Only the base name is selected by default, so the extension ")
+                + L.t("点「确定」生效。", "stays intact. Tap OK to apply.")));
 
-        c.addView(head("排序"));
-        c.addView(body("右上排序按钮：按名称 / 大小 / 时间 / 类型。再点一次同一项切换正序倒序。"
-                + "搜索结果的顺序也跟着这个走。"));
+        c.addView(head(L.t("排序", "Sorting")));
+        c.addView(body(L.t("右上排序按钮：按名称 / 大小 / 时间 / 类型。再点一次同一项切换正序倒序。", "Sort button at the top right: name / size / date / type. Tapping the same option again flips the order. ")
+                + L.t("搜索结果的顺序也跟着这个走。", "Search results follow the same order.")));
 
-        c.addView(head("隐藏文件"));
-        c.addView(body("「⋮」→ 显示隐藏文件。以「.」开头的文件和目录会显示出来，再点一次收起。"));
+        c.addView(head(L.t("隐藏文件", "Hidden files")));
+        c.addView(body(L.t("「⋮」→ 显示隐藏文件。以「.」开头的文件和目录会显示出来，再点一次收起。", "⋮ → Show hidden files. Files and folders starting with a dot appear; tap again to hide them.")));
 
-        c.addView(head("网络存储"));
-        c.addView(body("右上「⋮」→ 网络存储 → 右上「+」新增一条。选协议，填地址、端口、路径、"
-                + "账号密码，保存后点进去就能浏览。SMB / WebDAV / FTP / SFTP 四种都支持。"));
-        c.addView(body("路径要填对：SMB 得带共享名，比如「/共享/子目录」；WebDAV 填到目录为止，"
-                + "比如「/dav」；FTP 和 SFTP 填起始目录，留空就是根目录。"));
-        c.addView(body("连上之后和本地一样：下载、上传、新建文件夹、改名、删除都在。"
-                + "账号密码只存在这台手机上，不上传、不同步。"));
-        c.addView(body("网络存储里能看到什么，取决于那个账号自己的权限，跟本机的"
-                + "「所有文件访问」无关。"));
+        c.addView(head(L.t("网络存储", "Network storage")));
+        c.addView(body(L.t("右上「⋮」→ 网络存储 → 右上「+」新增一条。选协议，填地址、端口、路径、", "⋮ at the top right → Network storage → + to add one. Pick a protocol, fill in address, port, path, ")
+                + L.t("账号密码，保存后点进去就能浏览。SMB / WebDAV / FTP / SFTP 四种都支持。", "username and password, save, then tap it to browse. SMB, WebDAV, FTP and SFTP are all supported.")));
+        c.addView(body(L.t("路径要填对：SMB 得带共享名，比如「/共享/子目录」；WebDAV 填到目录为止，", "Get the path right: SMB needs the share name, e.g. /share/subfolder; WebDAV points at a directory, ")
+                + L.t("比如「/dav」；FTP 和 SFTP 填起始目录，留空就是根目录。", "e.g. /dav; FTP and SFTP take a starting directory, blank means the root.")));
+        c.addView(body(L.t("连上之后和本地一样：下载、上传、新建文件夹、改名、删除都在。", "Once connected it behaves like local storage: download, upload, new folder, rename and delete are all there.")
+                + L.t("账号密码只存在这台手机上，不上传、不同步。", "Credentials stay on this phone only — never uploaded, never synced.")));
+        c.addView(body(L.t("网络存储里能看到什么，取决于那个账号自己的权限，跟本机的", "What you can see on network storage depends on that account’s own permissions, not on this phone’s ")
+                + L.t("「所有文件访问」无关。", "‘All files access’.")));
 
-        c.addView(head("压缩包"));
-        c.addView(body("点 .zip 或 .rar 不用先解压，直接列出里面有什么，带目录结构、"
-                + "大小和时间。"));
-        c.addView(body("底部「解压到旁边」解到同名的文件夹里；已经有同名文件夹会先问一句。"
-                + "解压不改动原压缩包，只是往外写文件。"));
-        c.addView(body("压缩包里指向上级目录的条目（形如 ../）会被丢掉，解出来的东西不会跑到"
-                + "目标文件夹外面。"));
+        c.addView(head(L.t("压缩包", "Archives")));
+        c.addView(body(L.t("点 .zip 或 .rar 不用先解压，直接列出里面有什么，带目录结构、", "Tap a .zip or .rar and the contents are listed straight away — folder structure, ")
+                + L.t("大小和时间。", "sizes and timestamps included — without extracting first.")));
+        c.addView(body(L.t("底部「解压到旁边」解到同名的文件夹里；已经有同名文件夹会先问一句。", "Extract here at the bottom unpacks into a folder of the same name; if that folder already exists it asks first.")
+                + L.t("解压不改动原压缩包，只是往外写文件。", "Extracting never touches the original archive; it only writes new files.")));
+        c.addView(body(L.t("压缩包里指向上级目录的条目（形如 ../）会被丢掉，解出来的东西不会跑到", "Entries that point at a parent directory (../) are dropped, so extracted files can never land ")
+                + L.t("目标文件夹外面。", "outside the target folder.")));
 
-        c.addView(head("权限"));
-        c.addView(body("首次启动会跳到系统设置要求「所有文件访问权限」。不给的话只能看到空目录；"
-                + "给了之后才能读写整个存储。系统设置里随时可以收回。"));
+        c.addView(head(L.t("权限", "Permissions")));
+        c.addView(body(L.t("首次启动会跳到系统设置要求「所有文件访问权限」。不给的话只能看到空目录；", "On first launch it jumps to system settings for ‘All files access’. Without it you only see empty folders; ")
+                + L.t("给了之后才能读写整个存储。系统设置里随时可以收回。", "with it you can read and write the whole storage. You can revoke it in system settings at any time.")));
 
-        c.addView(head("读不到的地方"));
-        c.addView(body("Android/data 和 Android/obb 从 Android 11 起被系统锁住，任何没有 root 的"
-                + "应用都读不到，Sextant 也一样。这不是权限没给，是系统不让。"));
+        c.addView(head(L.t("读不到的地方", "What can’t be read")));
+        c.addView(body(L.t("Android/data 和 Android/obb 从 Android 11 起被系统锁住，任何没有 root 的", "Android/data and Android/obb have been locked by the system since Android 11. No app without root ")
+                + L.t("应用都读不到，Sextant 也一样。这不是权限没给，是系统不让。", "can read them, Sextant included. It is not a missing permission — the system forbids it.")));
 
-        c.addView(head("联网这件事"));
-        c.addView(body("不联网也能用：本地浏览、搜索、改名、压缩包全部离线。"
-                + "会发网络请求的只有两处——你自己添加并点进去的网络存储，"
-                + "以及你按「检查更新」时向 GitHub 读一次版本号（不带设备标识）。"
-                + "除此之外不上传、不收集、无广告。"));
+        c.addView(head(L.t("联网这件事", "Network access")));
+        c.addView(body(L.t("不联网也能用：本地浏览、搜索、改名、压缩包全部离线。", "Works fully offline: browsing, search, rename and archives never touch the network. ")
+                + L.t("会发网络请求的只有两处——你自己添加并点进去的网络存储，", "Only two things ever make network requests: network storage you added and opened yourself, ")
+                + L.t("以及你按「检查更新」时向 GitHub 读一次版本号（不带设备标识）。", "and one version read from GitHub when you tap Update (no device ID).")
+                + L.t("除此之外不上传、不收集、无广告。", "Nothing else is uploaded, collected or advertised.")));
 
         c.addView(hair());
-        c.addView(body("遇到打不开、删不掉、列表不对，先看是不是权限被系统收回了；"
-                + "还不行就到仓库的 Issues 里说一声。"));
+        c.addView(body(L.t("遇到打不开、删不掉、列表不对，先看是不是权限被系统收回了；", "If something won’t open, won’t delete or lists wrongly, first check whether the system revoked the permission. ")
+                + L.t("还不行就到仓库的 Issues 里说一声。", "If that doesn’t help, open an issue in the repository.")));
         return c;
     }
 
@@ -316,17 +319,17 @@ public class InfoActivity extends Activity {
     private View legalBody() {
         LinearLayout c = column();
 
-        c.addView(head("免责声明"));
-        c.addView(body("1. 本软件按「现状」提供，不附带任何明示或暗示的担保，包括但不限于"
-                + "适销性与特定用途适用性。"));
-        c.addView(body("2. 删除、移动、重命名会直接改动你存储上的文件，操作前请自行确认。"
-                + "重要数据建议先备份。"));
-        c.addView(body("3. 因误操作、存储介质故障、系统限制或第三方应用导致的数据丢失，"
-                + "作者不承担责任。"));
-        c.addView(body("4. 本软件不收集、不上传你的文件内容与个人信息。"));
-        c.addView(body("5. 使用本软件即表示你已阅读并同意以上内容。"));
+        c.addView(head(L.t("免责声明", "Disclaimer")));
+        c.addView(body(L.t("1. 本软件按「现状」提供，不附带任何明示或暗示的担保，包括但不限于", "1. This software is provided as is, with no warranty of any kind, express or implied, including but not ")
+                + L.t("适销性与特定用途适用性。", "limited to merchantability and fitness for a particular purpose.")));
+        c.addView(body(L.t("2. 删除、移动、重命名会直接改动你存储上的文件，操作前请自行确认。", "2. Delete, move and rename change files on your storage directly. Please double-check before you act. ")
+                + L.t("重要数据建议先备份。", "Back up important data first.")));
+        c.addView(body(L.t("3. 因误操作、存储介质故障、系统限制或第三方应用导致的数据丢失，", "3. The author is not liable for data loss caused by mistakes, failing media, system limits ")
+                + L.t("作者不承担责任。", "or third-party apps.")));
+        c.addView(body(L.t("4. 本软件不收集、不上传你的文件内容与个人信息。", "4. This software does not collect or upload your file contents or personal information.")));
+        c.addView(body(L.t("5. 使用本软件即表示你已阅读并同意以上内容。", "5. Using this software means you have read and agree to the above.")));
 
-        c.addView(head("MIT 许可全文"));
+        c.addView(head(L.t("MIT 许可全文", "MIT License (full text)")));
         // 不按 78 列硬断行：手机上等宽字一行装不下，会二次折行，看着像乱码。
         // 交给 TextView 自己折，只保留原文的空行分段。
         TextView mit = mono("MIT License\n\n"
@@ -351,8 +354,9 @@ public class InfoActivity extends Activity {
         mit.setTextIsSelectable(true);
         c.addView(mit);
 
-        c.addView(head("第三方组件"));
-        c.addView(body("没有。全部界面自绘，不用 AndroidX，不用图片资源，不引入任何第三方库。"));
+        c.addView(head(L.t("第三方组件", "Third-party components")));
+        c.addView(body(L.t("界面部分没有：全部自绘，不用 AndroidX，不用图片资源。网络存储用了四个开源库"
+                + "（jcifs-ng、jsch、junrar、slf4j），许可原文见 THIRD-PARTY-NOTICES.md。", "None for the interface: every screen is drawn in code, with no AndroidX and no image assets. Network storage uses four small open-source libraries (jcifs-ng, jsch, junrar, slf4j) — see THIRD-PARTY-NOTICES.md.")));
         return c;
     }
 
@@ -362,7 +366,7 @@ public class InfoActivity extends Activity {
         if (busy) return;
         busy = true;
         btn.setEnabled(false);
-        btn.setText("正在检查…");
+        btn.setText(L.t("正在检查…", "Checking…"));
         final String cur = verName();
         new Thread(new Runnable() {
             public void run() {
@@ -401,7 +405,7 @@ public class InfoActivity extends Activity {
                     public void run() {
                         busy = false;
                         btn.setEnabled(true);
-                        btn.setText("检查更新");
+                        btn.setText(L.t("检查更新", "Check for updates"));
                         report(cur, ft, fe);
                     }
                 });
@@ -431,34 +435,35 @@ public class InfoActivity extends Activity {
     private void report(String cur, String tag, String err) {
         if ("none".equals(err)) {
             new AlertDialog.Builder(this)
-                    .setTitle("官方页面还没有发布版本")
-                    .setMessage("这个仓库还没有发过正式版。发布之后这里就能查到最新版本。")
-                    .setPositiveButton("打开仓库", new DialogInterface.OnClickListener() {
+                    .setTitle(L.t("官方页面还没有发布版本", "No release published yet"))
+                    .setMessage(L.t("这个仓库还没有发过正式版。发布之后这里就能查到最新版本。", "This repository has no official release yet. Once one is published, the latest version shows up here."))
+                    .setPositiveButton(L.t("打开仓库", "Open repository"), new DialogInterface.OnClickListener() {
                         public void onClick(DialogInterface d, int w) { open(REPO_URL); }
                     })
-                    .setNegativeButton("好", null)
+                    .setNegativeButton(L.t("好", "OK"), null)
                     .show();
             return;
         }
         if (err != null || tag == null) {
-            Toast.makeText(this, "暂时无法检查，请稍后再试", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, L.t("暂时无法检查，请稍后再试", "Can’t check right now, please try again later"), Toast.LENGTH_SHORT).show();
             return;
         }
         if (bare(tag).equals(bare(cur))) {
             new AlertDialog.Builder(this)
-                    .setTitle("已是最新版本")
-                    .setMessage("当前 " + cur + " 就是官方最新版。")
-                    .setPositiveButton("好", null)
+                    .setTitle(L.t("已是最新版本", "You are up to date"))
+                    .setMessage(L.t("当前 " + cur + " 就是官方最新版。",
+                            "You are on " + cur + ", the latest official build."))
+                    .setPositiveButton(L.t("好", "OK"), null)
                     .show();
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle("发现新版本 " + tag)
-                .setMessage("请到官方页面下载安装包。")
-                .setPositiveButton("去下载", new DialogInterface.OnClickListener() {
+                .setTitle(L.t("发现新版本 " + tag, "Version " + tag + " is out"))
+                .setMessage(L.t("请到官方页面下载安装包。", "Get the new build from the official page."))
+                .setPositiveButton(L.t("去下载", "Get it"), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) { open(REPO_URL + "/releases/latest"); }
                 })
-                .setNegativeButton("稍后", null)
+                .setNegativeButton(L.t("稍后", "Later"), null)
                 .show();
     }
 
@@ -480,13 +485,13 @@ public class InfoActivity extends Activity {
 
     private void open(String url) {
         if (!safe(url)) {
-            Toast.makeText(this, "这个地址不在白名单里", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, L.t("这个地址不在白名单里", "That address is not on the allowlist"), Toast.LENGTH_SHORT).show();
             return;
         }
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Throwable t) {
-            Toast.makeText(this, "没有可用的浏览器", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, L.t("没有可用的浏览器", "No browser available"), Toast.LENGTH_SHORT).show();
         }
     }
 

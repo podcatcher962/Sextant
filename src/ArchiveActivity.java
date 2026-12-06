@@ -61,6 +61,7 @@ public class ArchiveActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        L.load(this);
         String p = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_PATH);
         if (p == null) {
             finish();
@@ -68,7 +69,7 @@ public class ArchiveActivity extends Activity {
         }
         src = new File(p);
         if (!src.exists() || !src.isFile()) {
-            Toast.makeText(this, "文件不在了", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, L.t("文件不在了", "File is gone"), Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -87,7 +88,7 @@ public class ArchiveActivity extends Activity {
                 String kind = src.getName().toLowerCase().endsWith(".rar") ? "rar" : "zip";
                 try {
                     delTree(dest);
-                    if (!dest.mkdirs() && !dest.exists()) throw new Exception("建不了目标目录");
+                    if (!dest.mkdirs() && !dest.exists()) throw new Exception(L.t("建不了目标目录", "Can't create the target folder"));
                     int n = "rar".equals(kind) ? unrar(dest) : unzip(dest);
                     long[] acc = new long[]{0, 0};   // 文件数 / 字节数
                     walk(dest, acc);
@@ -170,6 +171,7 @@ public class ArchiveActivity extends Activity {
         col.addView(sub);
         bar.addView(col);
 
+        bar.addView(Ui.langPill(this));
         bar.addView(iconBtn("more", Ui.SUB, new View.OnClickListener() {
             public void onClick(View v) {
                 showMore(v);
@@ -203,7 +205,7 @@ public class ArchiveActivity extends Activity {
         statusText.setTextSize(14f);
         statusText.setTextColor(Ui.DIM);
         statusText.setGravity(Gravity.CENTER);
-        statusText.setText("正在读取压缩包 …");
+        statusText.setText(L.t("正在读取压缩包 …", "Reading archive …"));
         status.addView(statusText);
         stage.addView(status, new FrameLayout.LayoutParams(MP, MP));
         root.addView(stage);
@@ -218,12 +220,12 @@ public class ArchiveActivity extends Activity {
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
         bottom.setBackgroundColor(Ui.BG2);
-        bottom.addView(barBtn("解压到旁边", Ui.ACCENT, new View.OnClickListener() {
+        bottom.addView(barBtn(L.t("解压到旁边", "Extract here"), Ui.ACCENT, new View.OnClickListener() {
             public void onClick(View v) {
                 askExtract();
             }
         }));
-        bottom.addView(barBtn("用别的应用打开", Ui.SUB, new View.OnClickListener() {
+        bottom.addView(barBtn(L.t("用别的应用打开", "Open with…"), Ui.SUB, new View.OnClickListener() {
             public void onClick(View v) {
                 handoff();
             }
@@ -241,8 +243,8 @@ public class ArchiveActivity extends Activity {
 
     private void showMore(View anchor) {
         PopupMenu m = new PopupMenu(this, anchor);
-        m.getMenu().add(0, 1, 0, "刷新");
-        m.getMenu().add(0, 2, 1, "用别的应用打开");
+        m.getMenu().add(0, 1, 0, L.t("刷新", "Refresh"));
+        m.getMenu().add(0, 2, 1, L.t("用别的应用打开", "Open with another app"));
         m.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             public boolean onMenuItemClick(android.view.MenuItem it) {
                 if (it.getItemId() == 1) {
@@ -263,7 +265,7 @@ public class ArchiveActivity extends Activity {
         adapter.setData(items);
         list.setVisibility(View.GONE);
         status.setVisibility(View.VISIBLE);
-        statusText.setText("正在读取压缩包 …");
+        statusText.setText(L.t("正在读取压缩包 …", "Reading archive …"));
         tvCount.setText("");
 
         pool.execute(new Runnable() {
@@ -302,7 +304,7 @@ public class ArchiveActivity extends Activity {
                             z.close();
                         }
                     } else {
-                        err = "这一版只认 ZIP 和 RAR。7z 请用别的应用打开。";
+                        err = L.t("这一版只认 ZIP 和 RAR。7z 请用别的应用打开。", "This version reads ZIP and RAR only. Open 7z with another app.");
                     }
                 } catch (final Exception e) {
                     err = msg(e);
@@ -315,7 +317,7 @@ public class ArchiveActivity extends Activity {
                         adapter.setData(items);
                         list.setVisibility(View.VISIBLE);
                         status.setVisibility(out.isEmpty() && ferr != null ? View.VISIBLE : View.GONE);
-                        if (ferr != null) statusText.setText("打不开：\n" + ferr);
+                        if (ferr != null) statusText.setText(L.t("打不开：\n", "Can't open:\n") + ferr);
                         long total = 0;
                         int files = 0;
                         for (Entry e : out) {
@@ -324,8 +326,9 @@ public class ArchiveActivity extends Activity {
                                 if (e.size > 0) total += e.size;
                             }
                         }
-                        tvCount.setText(out.size() + " 项 · " + files + " 个文件 · "
-                                + Ui.size(total));
+                        tvCount.setText(L.t(out.size() + " 项 · " + files + " 个文件",
+                                        out.size() + " items · " + files + " files")
+                                + " · " + Ui.size(total));
                     }
                 });
             }
@@ -345,10 +348,10 @@ public class ArchiveActivity extends Activity {
         final File dest = defaultDest();
         if (dest.exists()) {
             new AlertDialog.Builder(this)
-                    .setTitle("文件夹已经有了")
-                    .setMessage(dest.getAbsolutePath() + "\n\n里面的同名文件会被覆盖。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("继续解压", new DialogInterface.OnClickListener() {
+                    .setTitle(L.t("文件夹已经有了", "Folder already exists"))
+                    .setMessage(dest.getAbsolutePath() + L.t("\n\n里面的同名文件会被覆盖。", "\n\nSame-named files inside will be overwritten."))
+                    .setNegativeButton(L.t("取消", "Cancel"), null)
+                    .setPositiveButton(L.t("继续解压", "Extract anyway"), new DialogInterface.OnClickListener() {
                         public void onClick(DialogInterface d, int i) {
                             extractTo(dest);
                         }
@@ -360,13 +363,13 @@ public class ArchiveActivity extends Activity {
     }
 
     private void extractTo(final File dest) {
-        showProgress("正在解压到 " + dest.getName() + " …");
+        showProgress(L.t("正在解压到 " + dest.getName() + " …", "Extracting to " + dest.getName() + " …"));
         pool.execute(new Runnable() {
             public void run() {
                 final int[] res = new int[]{0, 0};   // 成功文件数 / 跳过数
                 String err = null;
                 try {
-                    if (!dest.exists() && !dest.mkdirs()) throw new Exception("建不了目标文件夹");
+                    if (!dest.exists() && !dest.mkdirs()) throw new Exception(L.t("建不了目标文件夹", "Can't create the target folder"));
                     if (src.getName().toLowerCase().endsWith(".rar")) {
                         res[0] = unrar(dest);
                     } else {
@@ -381,17 +384,17 @@ public class ArchiveActivity extends Activity {
                         hideProgress();
                         if (ferr != null) {
                             new AlertDialog.Builder(ArchiveActivity.this)
-                                    .setTitle("解压没完成")
+                                    .setTitle(L.t("解压没完成", "Extraction incomplete"))
                                     .setMessage(ferr)
-                                    .setPositiveButton("好", null)
+                                    .setPositiveButton(L.t("好", "OK"), null)
                                     .show();
                         } else {
                             new AlertDialog.Builder(ArchiveActivity.this)
-                                    .setTitle("解压完成")
-                                    .setMessage("解出 " + res[0] + " 个文件\n"
-                                            + dest.getAbsolutePath())
-                                    .setNegativeButton("好", null)
-                                    .setPositiveButton("去看看", new DialogInterface.OnClickListener() {
+                                    .setTitle(L.t("解压完成", "Extraction complete"))
+                                    .setMessage(L.t("解出 " + res[0] + " 个文件", "Extracted " + res[0] + " files")
+                                            + "\n" + dest.getAbsolutePath())
+                                    .setNegativeButton(L.t("好", "OK"), null)
+                                    .setPositiveButton(L.t("去看看", "Open folder"), new DialogInterface.OnClickListener() {
                                         public void onClick(DialogInterface d, int i) {
                                             go(dest);
                                         }
@@ -495,7 +498,7 @@ public class ArchiveActivity extends Activity {
             i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
             startActivity(i);
         } catch (Exception e) {
-            toast("打不开文件管理器");
+            toast(L.t("打不开文件管理器", "Can't open a file manager"));
         }
     }
 
@@ -506,7 +509,7 @@ public class ArchiveActivity extends Activity {
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(i);
         } catch (Exception e) {
-            toast("系统里没有能打开它的应用");
+            toast(L.t("系统里没有能打开它的应用", "No app on this device can open it"));
         }
     }
 
@@ -546,7 +549,7 @@ public class ArchiveActivity extends Activity {
     }
 
     private static String msg(Throwable t) {
-        if (t == null) return "未知错误";
+        if (t == null) return L.t("未知错误", "Unknown error");
         String s = t.getMessage();
         if (s == null || s.length() == 0) s = t.getClass().getSimpleName();
         return s;

@@ -91,7 +91,7 @@ public class Http {
                 bodyLen = 0;
             }
         }
-        throw new IOException("重定向次数过多");
+        throw new IOException(L.t("重定向次数过多", "Too many redirects"));
     }
 
     private static String resolve(String base, String loc) {
@@ -171,13 +171,13 @@ public class Http {
     private static Resp read(InputStream in, OutputStream bodyOut) throws IOException {
         Resp r = new Resp();
         String status = line(in);
-        if (status == null) throw new IOException("服务器没有应答");
+        if (status == null) throw new IOException(L.t("服务器没有应答", "No response from the server"));
         String[] sp = status.split(" ");
-        if (sp.length < 2) throw new IOException("应答看不懂：" + status);
+        if (sp.length < 2) throw new IOException(L.t("应答看不懂：" + status, "Unreadable reply: " + status));
         try {
             r.code = Integer.parseInt(sp[1].trim());
         } catch (Exception e) {
-            throw new IOException("状态码看不懂：" + status);
+            throw new IOException(L.t("状态码看不懂：" + status, "Unreadable status code: " + status));
         }
 
         String h;

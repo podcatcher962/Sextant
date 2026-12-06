@@ -71,10 +71,11 @@ public class NetBrowseActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        L.load(this);
         long id = getIntent() == null ? 0 : getIntent().getLongExtra(NetActivity.EXTRA_ID, 0);
         remote = Remote.byId(this, id);
         if (remote == null) {
-            Toast.makeText(this, "这条存储已经不在了", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, L.t("这条存储已经不在了", "This storage is gone"), Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -157,6 +158,7 @@ public class NetBrowseActivity extends Activity {
                 showMore(v);
             }
         }));
+        bar.addView(Ui.langPill(this));
         root.addView(bar);
         root.addView(hairline());
 
@@ -197,7 +199,7 @@ public class NetBrowseActivity extends Activity {
         statusText.setLineSpacing(Ui.dp(this, 4), 1f);
         status.addView(statusText);
         statusBtn = new Button(this);
-        statusBtn.setText("重试");
+        statusBtn.setText(L.t("重试", "Retry"));
         statusBtn.setTextSize(13f);
         statusBtn.setVisibility(View.GONE);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(WC, WC);
@@ -226,23 +228,23 @@ public class NetBrowseActivity extends Activity {
         bar.setBackgroundColor(Ui.BG2);
         bar.setPadding(0, 0, 0, Ui.dp(this, 2));
 
-        btnRename = barBtn("改名", Ui.INK, new View.OnClickListener() {
+        btnRename = barBtn(L.t("改名", "Rename"), Ui.INK, new View.OnClickListener() {
             public void onClick(View v) {
                 doRename();
             }
         });
         bar.addView(btnRename);
-        bar.addView(barBtn("下载", Ui.ACCENT, new View.OnClickListener() {
+        bar.addView(barBtn(L.t("下载", "Download"), Ui.ACCENT, new View.OnClickListener() {
             public void onClick(View v) {
                 doDownload();
             }
         }));
-        bar.addView(barBtn("删除", Ui.INK, new View.OnClickListener() {
+        bar.addView(barBtn(L.t("删除", "Delete"), Ui.INK, new View.OnClickListener() {
             public void onClick(View v) {
                 doDelete();
             }
         }));
-        bar.addView(barBtn("取消", Ui.SUB, new View.OnClickListener() {
+        bar.addView(barBtn(L.t("取消", "Cancel"), Ui.SUB, new View.OnClickListener() {
             public void onClick(View v) {
                 exitSelect();
             }
@@ -252,9 +254,9 @@ public class NetBrowseActivity extends Activity {
 
     private void showMore(View anchor) {
         PopupMenu m = new PopupMenu(this, anchor);
-        m.getMenu().add(0, 1, 0, "新建文件夹");
-        m.getMenu().add(0, 2, 1, "上传文件");
-        m.getMenu().add(0, 3, 2, "刷新");
+        m.getMenu().add(0, 1, 0, L.t("新建文件夹", "New folder"));
+        m.getMenu().add(0, 2, 1, L.t("上传文件", "Upload file"));
+        m.getMenu().add(0, 3, 2, L.t("刷新", "Refresh"));
         m.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             public boolean onMenuItemClick(android.view.MenuItem it) {
                 switch (it.getItemId()) {
@@ -277,7 +279,7 @@ public class NetBrowseActivity extends Activity {
     // ------------------------------------------------------------ 连接与列目录
 
     private void connect() {
-        setStatus("正在连接 " + remote.url() + " …", false);
+        setStatus(L.t("正在连接 " + remote.url() + " …", "Connecting to " + remote.url() + " …"), false);
         list.setVisibility(View.GONE);
         status.setVisibility(View.VISIBLE);
         statusBtn.setVisibility(View.GONE);
@@ -296,7 +298,7 @@ public class NetBrowseActivity extends Activity {
                 } catch (final Exception e) {
                     ui(new Runnable() {
                         public void run() {
-                            setStatus("连不上：\n" + msg(e), true);
+                            setStatus(L.t("连不上：\n", "Can't connect:\n") + msg(e), true);
                         }
                     });
                 }
@@ -313,7 +315,7 @@ public class NetBrowseActivity extends Activity {
     }
 
     private void loadNow(final String dir) {
-        setStatus("正在读取 …", false);
+        setStatus(L.t("正在读取 …", "Reading …"), false);
         list.setVisibility(View.GONE);
         status.setVisibility(View.VISIBLE);
         statusBtn.setVisibility(View.GONE);
@@ -335,20 +337,20 @@ public class NetBrowseActivity extends Activity {
                             adapter.setData(items);
                             updateHeader();
                             if (got.isEmpty()) {
-                                setStatus("这个目录是空的", false);
+                                setStatus(L.t("这个目录是空的", "This folder is empty"), false);
                                 list.setVisibility(View.VISIBLE);
                                 status.setVisibility(View.GONE);
                             } else {
                                 list.setVisibility(View.VISIBLE);
                                 status.setVisibility(View.GONE);
                             }
-                            tvCount.setText(got.size() + " 项");
+                            tvCount.setText(L.t(got.size() + " 项", got.size() + " items"));
                         }
                     });
                 } catch (final Exception e) {
                     ui(new Runnable() {
                         public void run() {
-                            setStatus("读不了这个目录：\n" + msg(e), true);
+                            setStatus(L.t("读不了这个目录：\n", "Can't read this folder:\n") + msg(e), true);
                         }
                     });
                 }
@@ -383,7 +385,7 @@ public class NetBrowseActivity extends Activity {
                     store.get("/_st/st.txt", back, null);
                     long a = tmp.length(), b = back.length();
                     log.append("get=").append(b).append("B ");
-                    if (a != b) throw new Exception("下载大小不符 " + a + " vs " + b);
+                    if (a != b) throw new Exception(L.t("下载大小不符 " + a + " vs " + b, "Size mismatch " + a + " vs " + b));
 
                     store.mv("/_st/st.txt", "/_st/st2.txt");
                     log.append("mv=ok ");
@@ -391,7 +393,7 @@ public class NetBrowseActivity extends Activity {
                     List<Entry> ls2 = store.list("/_st");
                     boolean found = false;
                     for (Entry e : ls2) if ("st2.txt".equals(e.name)) found = true;
-                    if (!found) throw new Exception("改名后没找到 st2.txt");
+                    if (!found) throw new Exception(L.t("改名后没找到 st2.txt", "st2.txt missing after rename"));
                     log.append("verify=ok ");
 
                     store.rm("/_st/st2.txt", false);
@@ -399,7 +401,7 @@ public class NetBrowseActivity extends Activity {
                     log.append("rm=ok ");
 
                     List<Entry> ls3 = store.list("/");
-                    for (Entry e : ls3) if ("_st".equals(e.name)) throw new Exception("_st 没删掉");
+                    for (Entry e : ls3) if ("_st".equals(e.name)) throw new Exception(L.t("_st 没删掉", "_st was not deleted"));
 
                     log.append("ALL PASS");
                 } catch (Exception e) {
@@ -413,9 +415,9 @@ public class NetBrowseActivity extends Activity {
                 ui(new Runnable() {
                     public void run() {
                         new AlertDialog.Builder(NetBrowseActivity.this)
-                                .setTitle("自测结果")
+                                .setTitle(L.t("自测结果", "Self-test result"))
                                 .setMessage(r)
-                                .setPositiveButton("好", null)
+                                .setPositiveButton(L.t("好", "OK"), null)
                                 .show();
                         reload();
                     }
@@ -425,8 +427,8 @@ public class NetBrowseActivity extends Activity {
     }
 
     private void updateHeader() {
-        String p = "/".equals(cur) ? remote.name : cur;
-        tvPath.setText(p);
+        // 标题已经是配置名了，第二行就给真路径，根目录就是「/」
+        tvPath.setText(cur);
         btnBack.setAlpha("/".equals(cur) ? 0.3f : 1f);
     }
 
@@ -480,7 +482,7 @@ public class NetBrowseActivity extends Activity {
             selecting = true;
             adapter.setSelection(sel, true);
             bottomBar.setVisibility(View.VISIBLE);
-            tvTitle.setText("已选 1 项");
+            tvTitle.setText(L.t("已选 1 项", "1 selected"));
             doDownload();
         }
     }
@@ -501,7 +503,7 @@ public class NetBrowseActivity extends Activity {
             return;
         }
         adapter.setSelection(sel, true);
-        tvTitle.setText("已选 " + sel.size() + " 项");
+        tvTitle.setText(L.t("已选 " + sel.size() + " 项", sel.size() + " selected"));
         boolean one = sel.size() == 1;
         btnRename.setEnabled(one);
         btnRename.setAlpha(one ? 1f : 0.35f);
@@ -530,16 +532,16 @@ public class NetBrowseActivity extends Activity {
             if (e != null && !e.dir) want.add(e);
         }
         if (want.isEmpty()) {
-            toast("只选了文件夹，文件夹要进去再选文件");
+            toast(L.t("只选了文件夹，文件夹要进去再选文件", "Only folders picked; open them and pick files inside"));
             return;
         }
         final File dir = new File(Environment.getExternalStorageDirectory(),
                 "Download/Sextant/" + safe(remote.name));
         if (!dir.exists() && !dir.mkdirs()) {
-            toast("建不了下载目录，检查存储权限");
+            toast(L.t("建不了下载目录，检查存储权限", "Can't create the download folder, check storage permission"));
             return;
         }
-        showProgress("下载", want.size());
+        showProgress(L.t("下载", "Download"), want.size());
         pool.execute(new Runnable() {
             public void run() {
                 int ok = 0, fail = 0;
@@ -549,7 +551,8 @@ public class NetBrowseActivity extends Activity {
                     final int idx = i;
                     ui(new Runnable() {
                         public void run() {
-                            progText.setText("正在下载 " + (idx + 1) + "/" + want.size()
+                            progText.setText(L.t("正在下载 " + (idx + 1) + "/" + want.size(),
+                                            "Downloading " + (idx + 1) + "/" + want.size())
                                     + "\n" + e.name);
                         }
                     });
@@ -581,12 +584,13 @@ public class NetBrowseActivity extends Activity {
                         hideProgress();
                         exitSelect();
                         reload();
-                        String s = "下载完成 " + fok + " 个\n保存在 " + dir.getAbsolutePath();
-                        if (ffail > 0) s += "\n失败 " + ffail + " 个：" + ferr;
+                        String s = L.t("下载完成 " + fok + " 个\n保存在 " + dir.getAbsolutePath(),
+                                "Downloaded " + fok + " files\nSaved to " + dir.getAbsolutePath());
+                        if (ffail > 0) s += L.t("\n失败 " + ffail + " 个：" + ferr, "\nFailed " + ffail + ": " + ferr);
                         new AlertDialog.Builder(NetBrowseActivity.this)
-                                .setTitle(ffail > 0 ? "有失败" : "下载完成")
+                                .setTitle(ffail > 0 ? L.t("有失败", "Some failed") : L.t("下载完成", "Download complete"))
                                 .setMessage(s)
-                                .setPositiveButton("好", null)
+                                .setPositiveButton(L.t("好", "OK"), null)
                                 .show();
                     }
                 });
@@ -597,10 +601,10 @@ public class NetBrowseActivity extends Activity {
     private void doDelete() {
         if (sel.isEmpty()) return;
         new AlertDialog.Builder(this)
-                .setTitle("删除选中的 " + sel.size() + " 项？")
-                .setMessage("远程服务器上的东西会真的删掉，不进回收站。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("删除", new DialogInterface.OnClickListener() {
+                .setTitle(L.t("删除选中的 " + sel.size() + " 项？", "Delete " + sel.size() + " selected?"))
+                .setMessage(L.t("远程服务器上的东西会真的删掉，不进回收站。", "Items on the server are deleted for good, not moved to a trash bin."))
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .setPositiveButton(L.t("删除", "Delete"), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int i) {
                         reallyDelete();
                     }
@@ -614,7 +618,7 @@ public class NetBrowseActivity extends Activity {
             Entry e = byPath(p);
             if (e != null) want.add(e);
         }
-        showProgress("删除", want.size());
+        showProgress(L.t("删除", "Delete"), want.size());
         pool.execute(new Runnable() {
             public void run() {
                 int ok = 0, fail = 0;
@@ -635,7 +639,8 @@ public class NetBrowseActivity extends Activity {
                         hideProgress();
                         exitSelect();
                         reload();
-                        toast("删掉 " + fok + " 项" + (ffail > 0 ? "，失败 " + ffail + "：" + ferr : ""));
+                        toast(L.t("删掉 " + fok + " 项" + (ffail > 0 ? "，失败 " + ffail + "：" + ferr : ""),
+                                "Deleted " + fok + " items" + (ffail > 0 ? ", failed " + ffail + ": " + ferr : "")));
                     }
                 });
             }
@@ -660,15 +665,15 @@ public class NetBrowseActivity extends Activity {
         if (!e.dir && dot > 0) ed.setSelection(0, dot);
 
         new AlertDialog.Builder(this)
-                .setTitle("改名")
+                .setTitle(L.t("改名", "Rename"))
                 .setView(ed)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .setPositiveButton(L.t("确定", "OK"), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int i) {
                         String nn = ed.getText().toString().trim();
                         if (nn.length() == 0 || nn.equals(e.name)) return;
                         if (nn.contains("/")) {
-                            toast("名字里不能有斜杠");
+                            toast(L.t("名字里不能有斜杠", "Names can't contain a slash"));
                             return;
                         }
                         final String to = ("/".equals(parentOf(e.path)) ? ""
@@ -686,7 +691,7 @@ public class NetBrowseActivity extends Activity {
                                 } catch (final Exception ex) {
                                     ui(new Runnable() {
                                         public void run() {
-                                            toast("改名失败：" + msg(ex));
+                                            toast(L.t("改名失败：", "Rename failed: ") + msg(ex));
                                         }
                                     });
                                 }
@@ -699,26 +704,26 @@ public class NetBrowseActivity extends Activity {
 
     private void doMkdir() {
         final EditText ed = new EditText(this);
-        ed.setHint("文件夹名");
+        ed.setHint(L.t("文件夹名", "Folder name"));
         ed.setTextSize(16f);
         ed.setSingleLine(true);
         ed.setInputType(InputType.TYPE_CLASS_TEXT);
         ed.setPadding(Ui.dp(this, 20), Ui.dp(this, 12), Ui.dp(this, 20), Ui.dp(this, 12));
 
         new AlertDialog.Builder(this)
-                .setTitle("新建文件夹")
+                .setTitle(L.t("新建文件夹", "New folder"))
                 .setView(ed)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("创建", new DialogInterface.OnClickListener() {
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .setPositiveButton(L.t("创建", "Create"), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int i) {
                         String nm = ed.getText().toString().trim();
                         if (nm.length() == 0) return;
                         if (nm.contains("/")) {
-                            toast("名字里不能有斜杠");
+                            toast(L.t("名字里不能有斜杠", "Names can't contain a slash"));
                             return;
                         }
                         final String p = ("/".equals(cur) ? "" : cur) + "/" + nm;
-                        showProgress("新建", 1);
+                        showProgress(L.t("新建", "New"), 1);
                         pool.execute(new Runnable() {
                             public void run() {
                                 try {
@@ -733,7 +738,7 @@ public class NetBrowseActivity extends Activity {
                                     ui(new Runnable() {
                                         public void run() {
                                             hideProgress();
-                                            toast("建不了：" + msg(ex));
+                                            toast(L.t("建不了：", "Can't create: ") + msg(ex));
                                         }
                                     });
                                 }
@@ -754,7 +759,7 @@ public class NetBrowseActivity extends Activity {
         try {
             startActivityForResult(i, REQ_UPLOAD);
         } catch (Exception e) {
-            toast("系统没有文件选择器");
+            toast(L.t("系统没有文件选择器", "No system file picker"));
         }
     }
 
@@ -774,7 +779,7 @@ public class NetBrowseActivity extends Activity {
     }
 
     private void doUpload(final ArrayList<Uri> uris) {
-        showProgress("上传", uris.size());
+        showProgress(L.t("上传", "Upload"), uris.size());
         pool.execute(new Runnable() {
             public void run() {
                 int ok = 0, fail = 0;
@@ -786,7 +791,8 @@ public class NetBrowseActivity extends Activity {
                     final String showName = name;
                     ui(new Runnable() {
                         public void run() {
-                            progText.setText("正在上传 " + (idx + 1) + "/" + uris.size()
+                            progText.setText(L.t("正在上传 " + (idx + 1) + "/" + uris.size(),
+                                            "Uploading " + (idx + 1) + "/" + uris.size())
                                     + "\n" + showName);
                         }
                     });
@@ -823,8 +829,10 @@ public class NetBrowseActivity extends Activity {
                     public void run() {
                         hideProgress();
                         reload();
-                        toast("上传完成 " + fok + " 个"
-                                + (ffail > 0 ? "，失败 " + ffail + "：" + ferr : ""));
+                        toast(L.t("上传完成 " + fok + " 个"
+                                + (ffail > 0 ? "，失败 " + ffail + "：" + ferr : ""),
+                                "Uploaded " + fok + " files"
+                                + (ffail > 0 ? ", failed " + ffail + ": " + ferr : "")));
                     }
                 });
             }
@@ -833,17 +841,17 @@ public class NetBrowseActivity extends Activity {
 
     private String nameOf(Uri u) {
         String s = u.getLastPathSegment();
-        if (s == null) return "上传文件";
+        if (s == null) return L.t("上传文件", "Upload file");
         int i = s.lastIndexOf('/');
         if (i >= 0) s = s.substring(i + 1);
         int c = s.indexOf(':');
         if (c >= 0 && c < s.length() - 1) s = s.substring(c + 1);
-        return s.length() == 0 ? "上传文件" : s;
+        return s.length() == 0 ? L.t("上传文件", "Upload file") : s;
     }
 
     private void copyFrom(Uri u, File dst) throws Exception {
         InputStream in = getContentResolver().openInputStream(u);
-        if (in == null) throw new Exception("读不到这个文件");
+        if (in == null) throw new Exception(L.t("读不到这个文件", "Can't read this file"));
         FileOutputStream fo = new FileOutputStream(dst);
         try {
             byte[] buf = new byte[32768];
@@ -885,7 +893,7 @@ public class NetBrowseActivity extends Activity {
 
         progDlg = new AlertDialog.Builder(this)
                 .setView(box)
-                .setNegativeButton("后台继续", null)
+                .setNegativeButton(L.t("后台继续", "Keep running in background"), null)
                 .setCancelable(false)
                 .create();
         progDlg.show();
@@ -908,7 +916,7 @@ public class NetBrowseActivity extends Activity {
     }
 
     private static String msg(Throwable t) {
-        if (t == null) return "未知错误";
+        if (t == null) return L.t("未知错误", "Unknown error");
         String s = t.getMessage();
         if (s == null || s.length() == 0) s = t.getClass().getSimpleName();
         return s;

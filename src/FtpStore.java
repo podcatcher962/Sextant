@@ -42,20 +42,20 @@ public class FtpStore implements Store {
         in = new BufferedReader(new InputStreamReader(ctl.getInputStream(), "UTF-8"));
         out = ctl.getOutputStream();
         resp();
-        if (last != 220) throw new Exception("服务器没有准备好：" + last);
+        if (last != 220) throw new Exception(L.t("服务器没有准备好：", "Server not ready: ") + last);
 
         cmd("USER " + nz(r.user));
         if (last == 331) {
             cmd("PASS " + nz(r.pass));
         }
-        if (last != 230) throw new Exception("登录失败（" + last + "），检查用户名和密码");
+        if (last != 230) throw new Exception(L.t("登录失败（", "Login failed (") + last + L.t("），检查用户名和密码", "), check username and password"));
 
         try {
             cmd("OPTS UTF8 ON");
         } catch (Exception ignored) {
         }
         cmd("TYPE I");
-        if (last != 200) throw new Exception("切二进制模式失败：" + last);
+        if (last != 200) throw new Exception(L.t("切二进制模式失败：", "Binary mode failed: ") + last);
     }
 
     private static String nz(String s) {
@@ -64,7 +64,7 @@ public class FtpStore implements Store {
 
     private String resp() throws IOException {
         String line = in.readLine();
-        if (line == null) throw new IOException("连接被服务器断开");
+        if (line == null) throw new IOException(L.t("连接被服务器断开", "Connection closed by server"));
         StringBuilder sb = new StringBuilder(line);
         if (line.length() >= 4 && line.charAt(3) == '-') {
             String code = line.substring(0, 3);
@@ -91,14 +91,14 @@ public class FtpStore implements Store {
 
     private void cwd(String dir) throws IOException {
         cmd("CWD " + (dir.length() == 0 ? "/" : dir));
-        if (last != 250) throw new IOException("进不去目录：" + dir + "（" + last + "）");
+        if (last != 250) throw new IOException(L.t("进不去目录：", "Can't enter directory: ") + dir + "（" + last + "）");
     }
 
     private Socket pasv() throws Exception {
         String s = cmd("PASV");
-        if (last != 227) throw new Exception("服务器不支持被动模式：" + last);
+        if (last != 227) throw new Exception(L.t("服务器不支持被动模式：", "Server doesn't support passive mode: ") + last);
         int a = s.indexOf('('), b = s.indexOf(')');
-        if (a < 0 || b < 0) throw new Exception("看不懂 PASV 应答：" + s);
+        if (a < 0 || b < 0) throw new Exception(L.t("看不懂 PASV 应答：", "Unreadable PASV reply: ") + s);
         String[] n = s.substring(a + 1, b).split(",");
         String host = n[0].trim() + "." + n[1].trim() + "." + n[2].trim() + "." + n[3].trim();
         int port = Integer.parseInt(n[4].trim()) * 256 + Integer.parseInt(n[5].trim());
@@ -133,7 +133,7 @@ public class FtpStore implements Store {
             cmd("LIST");
             if (last != 150 && last != 125) {
                 d.close();
-                throw new Exception("列目录失败：" + last);
+                throw new Exception(L.t("列目录失败：", "Listing failed: ") + last);
             }
         }
         ArrayList<Entry> out = new ArrayList<Entry>();
@@ -217,7 +217,7 @@ public class FtpStore implements Store {
         cmd("RETR " + leaf(path));
         if (last != 150 && last != 125) {
             d.close();
-            throw new Exception("下载失败：" + last);
+            throw new Exception(L.t("下载失败：", "Download failed: ") + last);
         }
         FileOutputStream fo = new FileOutputStream(dst);
         try {
@@ -236,7 +236,7 @@ public class FtpStore implements Store {
             }
         }
         resp();
-        if (last >= 400) throw new Exception("下载未完成：" + last);
+        if (last >= 400) throw new Exception(L.t("下载未完成：", "Download incomplete: ") + last);
         if (p != null) p.at(dst.length(), dst.length());
     }
 
@@ -247,7 +247,7 @@ public class FtpStore implements Store {
         cmd("STOR " + leaf(path));
         if (last != 150 && last != 125) {
             d.close();
-            throw new Exception("上传失败：" + last);
+            throw new Exception(L.t("上传失败：", "Upload failed: ") + last);
         }
         FileInputStream fi = new FileInputStream(src);
         try {
@@ -267,28 +267,28 @@ public class FtpStore implements Store {
             }
         }
         resp();
-        if (last >= 400) throw new Exception("上传未完成：" + last);
+        if (last >= 400) throw new Exception(L.t("上传未完成：", "Upload incomplete: ") + last);
         if (p != null) p.at(src.length(), src.length());
     }
 
     @Override
     public void mkdir(String path) throws Exception {
         cmd("MKD " + path);
-        if (last != 257 && last != 250) throw new Exception("新建文件夹失败：" + last);
+        if (last != 257 && last != 250) throw new Exception(L.t("新建文件夹失败：", "Create folder failed: ") + last);
     }
 
     @Override
     public void rm(String path, boolean dir) throws Exception {
         cmd((dir ? "RMD " : "DELE ") + path);
-        if (last != 250 && last != 200) throw new Exception("删除失败：" + last);
+        if (last != 250 && last != 200) throw new Exception(L.t("删除失败：", "Delete failed: ") + last);
     }
 
     @Override
     public void mv(String from, String to) throws Exception {
         cmd("RNFR " + from);
-        if (last != 350) throw new Exception("改名第一步失败：" + last);
+        if (last != 350) throw new Exception(L.t("改名第一步失败：", "Rename step 1 failed: ") + last);
         cmd("RNTO " + to);
-        if (last != 250) throw new Exception("改名失败：" + last);
+        if (last != 250) throw new Exception(L.t("改名失败：", "Rename failed: ") + last);
     }
 
     @Override
