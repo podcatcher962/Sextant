@@ -1,0 +1,19 @@
+# 构建产物
+out/
+*.apk
+*.idsig
+
+# 第三方 jar 与预处理副本，用 tools/fetch_libs.py 拉
+libs/
+
+# 中间产物
+build/
+*.class
+
+# 本机调试留下的截图与临时文件
+shots/
+_tmp*
+_d?.png
+_f?.png
+_n?.png
+_u.xml
