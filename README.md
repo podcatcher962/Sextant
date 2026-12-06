@@ -1,0 +1,178 @@
+# Sextant
+
+安卓本地文件管理。纯原生 Java，界面不依赖任何第三方库，APK 约 700 KB
+（体积主要来自四个协议与解压库：jsch、jcifs-ng、junrar、slf4j-api）。
+
+> 名字取「六分仪」：航海时拿在手里、对着目标量出自己在哪的仪器。
+> 文件管理器干的也是这件事——先知道自己站在哪一层，再决定往哪走。
+> 中文名暂时空着，先用英文。
+
+## 现在能做什么
+
+- 浏览内部存储，文件夹优先，可按名称 / 大小 / 时间 / 类型排序，正序倒序
+- **面包屑路径可点**：标题下面那行，每一节都能点，点哪节跳哪层，不用一级级按返回
+- **搜索**：在当前文件夹里连子文件夹一起找文件名，边打边出结果，结果第二行标出它藏在哪个子目录
+- **属性**：名称、类型、位置、大小、修改时间、读写权限；文件夹的大小递归统计
+- 打开文件（交给系统里能处理它的应用）、分享（单个或批量）
+- 重命名（只选中主名，扩展名留着）、删除、新建文件夹
+- 长按进多选，批量删除 / 分享
+- 隐藏文件默认不显示，菜单里可以打开
+- 图标全部现画：文件夹是夹子，文件按扩展名给底色（文档红、图片绿、音频橙、视频紫、压缩包棕）
+- **使用说明、免责与许可、关于**：应用内独立页面，不是一行 toast
+- **关于页带检查更新**：按下时才向 `api.github.com` 发一次 GET，8 秒超时，
+  带 `User-Agent: Sextant/<版本>`；版本不同就说去官方页面拿，一样就说已是最新
+- **网络存储**：SMB / WebDAV / FTP / SFTP 四种，列表、下载、上传、新建文件夹、
+  改名、删除都能用，和本地一套操作手感。账号密码只存本机
+- **压缩包**：点 `.zip` / `.rar` 直接看里面有什么，不用先解压；能解压到同名文件夹，
+  带 `../` 的条目会被挡掉
+
+## 版本记录
+
+### 1.1.0（2026-12-06）
+
+第一次带网络与压缩包。
+
+- 新增 SMB / WebDAV / FTP / SFTP 四种网络存储，配置可存多组
+- 新增 ZIP / RAR 查看与解压（RAR 用 junrar 8.1.2，RAR5 格式也能读）
+- 使用说明补「网络存储」「压缩包」两节；关于页与 README 的联网口径同步改写
+
+本版实测（真机 Redmi K80 至尊版，Android 15）：
+
+| 项 | 结果 |
+|---|---|
+| WebDAV | `list=3 mkdir=ok put=ok get=21B mv=ok verify=ok rm=ok` 全过 |
+| FTP | 同上全过（PASV 数据连接，固定端口） |
+| SFTP | 同上全过（jsch） |
+| ZIP | `listed=4 out=4 files=4 bytes=24022` 与源包逐字节对得上 |
+| RAR5 | `out=3 files=3 bytes=21011` 与源包逐字节对得上 |
+| SMB | 代码走 jcifs-ng（SMB2），**本机没有可用的 SMB 服务端，未做端到端实测** |
+
+SMB 那条不写「已通过」：手边只有 Windows 自带的共享，建共享要管理员权限，
+本机跑不起可写可读的测试服务端。等有环境再补测，测完把这一行改掉。
+
+## 联网口径
+
+不联网也能用：本地浏览、搜索、改名、压缩包全部离线。会发网络请求的只有两处——
+
+1. 你自己添加并点进去的网络存储（连哪个服务器、什么时候连，都由你决定）
+2. 你按「检查更新」时向 GitHub 读一次公开版本号，8 秒超时，不带设备标识
+
+除此之外不上传、不收集、无广告，也没有统计与崩溃上报。`AndroidManifest.xml` 里
+只有 `INTERNET` 一条网络权限，`ACCESS_NETWORK_STATE` 都不申请。
+
+## 许可
+
+MIT License，全文见 [LICENSE](LICENSE)。APK 里也放了一份 `assets/LICENSE`，
+解包能查到。
+
+本软件以 MIT 许可发布。欢迎任何人 fork、修改、再分发——包括做成你自己的版本，
+都不用事先告知作者。官方构建只在本仓库的 Releases 发布；其它账号下的同名项目
+由各自的作者维护，版本号与构建也由他们决定。
+
+## 已知限制（不是没做，是 Android 不让）
+
+| 限制 | 说明 |
+|---|---|
+| `/Android/data`、`/Android/obb` | Android 11 起，即使有「所有文件访问权限」也读不到，只有 root 能进。ES、MT 现在同样进不去 |
+| 「所有文件访问权限」 | 首次打开要手动授一次。上不了 Google Play，自用侧载没问题 |
+| 网络存储的密码 | 明文存在应用私有目录里，别的应用读不到，但手机 root 后能看到。没有做加密 |
+| 加密的压缩包 | 带密码的 ZIP / RAR 还没做，会提示打不开 |
+
+## 构建
+
+需要 JDK 17、Android SDK（build-tools 34、platforms/android-34、cmdline-tools）。
+SDK 与签名文件放在仓库外面，用环境变量指过来：
+
+```bash
+# 第三方 jar 不放进仓库，先拉一次（约 1.6 MB）
+python tools/fetch_libs.py
+
+export SEXTANT_ANDROID_BUILD=/path/to/android-build   # 含 dl/jdk-*、sdk/、*.keystore
+export SEXTANT_KS_PASS=你的签名口令
+python tools/build_apk.py 1.1.0 11000
+```
+
+`SEXTANT_ANDROID_BUILD` 下要能找到 `dl/jdk-17.0.13+11`、`sdk/`；签名文件默认取
+同目录的 `lanlan.keystore`，别名 `lanlan`，可用 `SEXTANT_KS`、`SEXTANT_KS_ALIAS` 覆盖。
+
+手工链：javac → d8 → aapt2 → 合并 dex → zipalign → apksigner。
+不依赖 Gradle / AndroidX，用 framework 自带的 ListView 与 AlertDialog。
+
+d8 用 `sdk/cmdline-tools/latest/lib/r8.jar`，不用 build-tools 自带的 `d8.bat`——
+后者是 R8 8.2.2-dev，处理 jsch 的匿名内部类（`Channel$1`，`inner_name_index=0`）会抛
+内部 NPE，整个 dex 编译失败。
+
+中间产物落在 `%TEMP%\sextant_build`，因为 aapt2 在 Windows 上遇到中文路径会报
+`failed to open directory`（其实是编码问题）。
+
+## 自测入口
+
+Activity 之间靠 intent 转发，方便用 adb 直接落到某一页（InfoActivity 不对外导出）：
+
+```bash
+# 关于页（--ez check true 会自动点一次检查更新）
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about --ez check true
+# 使用说明 / 免责与许可
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page help
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page legal
+# 直接落到某个目录
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download
+# 网络存储：type 0=SMB 1=WebDAV 2=FTP 3=SFTP，末段 1 表示进去自动跑一遍增删改查
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page net \
+  --es quick '1|127.0.0.1|8099|/|lan|sextant||1'
+# 压缩包：--ez selftest true 会自己解压到 _selftest_out 并把结果写进 logcat
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip \
+  --es path /sdcard/Download/x.zip --ez selftest true
+adb logcat -s SextantSelfTest
+```
+
+注意 `am start` 复用已在栈里的 Activity，读不到新 extra，**测之前先 force-stop**。
+
+## 目录
+
+```
+src/
+  AndroidManifest.xml   权限、Activity、FileBridge 声明
+  MainActivity.java     界面、浏览、多选、菜单
+  InfoActivity.java     关于 / 使用说明 / 免责与许可
+  NetActivity.java      网络存储配置列表
+  NetBrowseActivity.java 网络存储浏览（下载 / 上传 / 改名 / 删除）
+  ArchiveActivity.java  ZIP / RAR 查看与解压
+  EntryAdapter.java     ListView 适配器（行布局代码拼，无 XML）
+  Entry.java            列表项
+  Ui.java               配色、dp、图标绘制（无图片资源）
+  FileOp.java           复制/移动/删除/重命名/唯一命名/mime
+  FileBridge.java       自写的最小 FileProvider（framework 没有）
+  Remote.java           网络存储配置（协议、主机、端口、路径、账号）
+  Store.java            四种协议共用的接口
+  Http.java             自己写的 HTTP 客户端（PROPFIND 走不了 HttpURLConnection）
+  DavStore.java         WebDAV
+  FtpStore.java         FTP（PASV，控制与数据两条连接）
+  SftpStore.java        SFTP（jsch）
+  SmbStore.java         SMB（jcifs-ng）
+  res/values/           配色与主题
+  res/mipmap-*/         启动图标（tools/make_icon.py 生成）
+  assets/LICENSE        许可原文，打进 APK
+libs/                   第三方 jar（tools/fetch_libs.py 拉，不进仓库）
+tools/
+  build_apk.py          构建（javac → d8 → aapt2 → zipalign → apksigner）
+  fetch_libs.py         下载四个 jar
+  prep_libs.py          剥掉 multi-release / module-info，d8 才肯吃
+  make_icon.py          图标
+  dav_server.py         WebDAV 自测服务端（8099）
+  ftp_server.py         FTP 自测服务端（2121 / PASV 2122）
+  SftpTestServer.java   SFTP 自测服务端（Apache MINA SSHD，2222）
+```
+
+## 下一步
+
+1. 给 SMB 补一次端到端实测（本机没有测试服务端）
+2. 带密码的 ZIP / RAR
+3. 批量重命名（正则、序号、替换）与按规则整理
+4. 复制 / 移动（带进度与冲突处理）
+5. 长按交给自家软件：夜车厢播放、墨吟阅读、卷帙整理、言札转写
+6. 重复文件查找、SHA256 校验
+
+---
+
+© 永远的兰兰
