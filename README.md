@@ -58,6 +58,23 @@
 
 ## 版本记录
 
+### 1.4.2（2026-12-08）
+
+只动关于页和仓库，不改功能。
+
+- **关于页「许可」收成三段**：MIT 版权行、一句「欢迎 fork」、落款。原来中文界面下会把
+  同一段意思再用英文原文排一遍，看着像写了两份许可——现在英文界面显示英文那段，
+  中文界面显示中文那段，不再重复
+- **落款看得清了**：`© 永远的兰兰` 之前用最暗的那级灰，深色主题下几乎糊进背景；
+  改成和正文同色。MIT 只有一条硬性条件就是留署名，不该把它藏在角落
+- **仓库里两处清理**：`tools/SmbProbe.java` 里写死的局域网地址改成占位示例；
+  出宣传片的脚本（带本机绝对路径）不再进公开仓库，留在本地
+
+**本版实测**（Redmi K80 至尊版 / Android 15）
+
+- 关于页浅色 / 深色各一张：许可节只剩 MIT 版权行 + 一段话 + 落款，没有重复段
+- 体积 828,257 B，与 1.4.1 一字节不差——删掉的是重复引用，那句英文本来就在 `L.t` 里
+
 ### 1.4.1（2026-12-08）
 
 按小红书上的三条反馈改的，另外补了一处许可文件的漏。
@@ -274,6 +291,8 @@ adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip --es path /s
 # 标签页：--ez tab true 直接开三页
 # 关于页（--ez check true 会自动点一次检查更新）
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about --ez check true
+# 关于页直接滚到底（MIUI 连 input swipe 都拦，只能让页面自己滚）
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about --ez atend true
 # 使用说明 / 免责与许可
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page help
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page legal

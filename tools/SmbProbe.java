@@ -7,7 +7,7 @@ import jcifs.smb.SmbFile;
 /** 用 Sextant 里同款 jcifs-ng 连一次，把真实异常打出来。 */
 public class SmbProbe {
     public static void main(String[] a) throws Exception {
-        String url = a.length > 0 ? a[0] : "smb://192.168.0.105/sextant/";
+        String url = a.length > 0 ? a[0] : "smb://192.168.1.10/share/";
         String user = a.length > 1 ? a[1] : "sextant";
         String pass = a.length > 2 ? a[2] : "Sextant@2026";
         for (boolean signPref : new boolean[]{false, true}) {

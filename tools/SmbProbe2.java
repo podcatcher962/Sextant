@@ -15,7 +15,7 @@ public class SmbProbe2 {
                     + " signingEnforced=" + cfg.isSigningEnforced());
             CIFSContext ctx = new BaseContext(cfg)
                     .withCredentials(new NtlmPasswordAuthenticator("", "sextant", "Sextant@2026"));
-            SmbFile f = new SmbFile("smb://192.168.0.105/sextant/", ctx);
+            SmbFile f = new SmbFile("smb://192.168.1.10/share/", ctx);
             SmbFile[] fs = f.listFiles();
             System.out.println("RESULT OK files=" + (fs == null ? -1 : fs.length));
         } catch (Throwable e) {

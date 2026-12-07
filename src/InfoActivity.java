@@ -122,6 +122,13 @@ public class InfoActivity extends Activity {
         sc.setLayoutParams(new LinearLayout.LayoutParams(MP, 0, 1f));
         sc.addView(body);
         root.addView(sc);
+        // 截图用：MIUI 封了 input 注入，滑不动，只能让页面自己滚到底（--ez atend true）
+        if (getIntent() != null && getIntent().getBooleanExtra("atend", false)) {
+            final ScrollView fs = sc;
+            sc.postDelayed(new Runnable() {
+                public void run() { fs.fullScroll(View.FOCUS_DOWN); }
+            }, 700);
+        }
         return root;
     }
 
@@ -210,16 +217,8 @@ public class InfoActivity extends Activity {
                 + L.t("都不用事先告知作者。官方构建只在本仓库的 Releases 发布；其它账号下的同名项目", "including shipping your own edition — with no need to ask first. Official builds are published ")
                 + L.t("由各自的作者维护，版本号与构建也由他们决定。", "only in this repository’s Releases; same-named projects under other accounts are maintained by their own authors, with their own version numbers and builds.")));
 
-        TextView en = body("Released under the MIT License. Forking, modifying and redistributing "
-                + "are all welcome — including shipping your own edition — with no need to ask "
-                + "first. Official builds are published only in this repository's Releases; "
-                + "same-named projects under other accounts are maintained by their own authors, "
-                + "with their own version numbers and builds.");
-        en.setTextSize(12.5f);
-        en.setTextColor(Ui.DIM);
-        en.setPadding(0, dp(10), 0, 0);
-        // 英文模式下面那段本来就是英文，再放一遍会重复
-        if (!L.en) c.addView(en);
+        // 许可节就是三段：MIT 版权行、一句「欢迎 fork」、© 落款。
+        // 英文原文不再单独排一遍——上面那段在英文界面里本来就是英文。
 
         Button more = button(L.t("完整许可与免责", "Full license & disclaimer"), false);
         more.setOnClickListener(new View.OnClickListener() {
@@ -231,8 +230,9 @@ public class InfoActivity extends Activity {
 
         TextView cr = new TextView(this);
         cr.setText("© 永远的兰兰");
-        cr.setTextSize(12f);
-        cr.setTextColor(Ui.DIM);
+        cr.setTextSize(12.5f);
+        // 落款要看得清：深色下 DIM 太暗，署名不该像藏在角落
+        cr.setTextColor(Ui.SUB);
         cr.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(MP, WC);
         cp.topMargin = dp(26);

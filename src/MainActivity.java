@@ -343,6 +343,7 @@ public class MainActivity extends Activity {
             Intent i = new Intent(this, InfoActivity.class);
             i.putExtra(InfoActivity.PAGE, p);
             i.putExtra("check", getIntent().getBooleanExtra("check", false));
+            i.putExtra("atend", getIntent().getBooleanExtra("atend", false));
             startActivity(i);
         }
         // 截图入口：--es clip "路径1|路径2" 预先塞好剪贴板，看底下那条
