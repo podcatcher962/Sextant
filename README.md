@@ -1,6 +1,6 @@
 # Sextant
 
-安卓本地文件管理。纯原生 Java，界面不依赖任何第三方库，APK 约 730 KB
+安卓本地文件管理。纯原生 Java，界面不依赖任何第三方库，APK 约 805 KB
 （体积主要来自四个协议与解压库：jsch、jcifs-ng、junrar、slf4j-api）。
 
 界面中英双语，首页顶栏右侧那个 `EN` / `中` 胶囊点一下就能换，选择会记住；
@@ -13,6 +13,14 @@
 ## 现在能做什么
 
 - 浏览内部存储，文件夹优先，可按名称 / 大小 / 时间 / 类型排序，正序倒序
+- **多标签页**：顶栏下面那一排，`+` 新开一页，点标签切页，`×` 关掉。
+  搬运文件时左边一页留在源目录、右边一页去目标目录，不用来回按返回。开的页记在本地
+- **存储分析**：哪个文件夹最占地方（前 12 名带比例条，点进去可以继续往下钻）、
+  最大的文件 Top 20、以及「重复文件」扫描 —— 同大小、同带头、同 SHA-256 才算重复，
+  一组可以留第一份把其余移进回收站
+- **校验和**：选中文件算 SHA-256，长按复制走。跟 `sha256sum` 对过，一字节不差
+- **内置查看器**：点图片就地看，双指缩放、双击放大、左右滑翻同目录的下一张；
+  文本文件按等宽字体显示，自动识别 UTF-8 / GBK，可选中、可复制全文
 - **复制 / 移动 / 粘贴**：选中后复制或剪下，进到目标目录从底下的提示条粘贴；
   同名问一句「都留 / 覆盖 / 跳过」，整批带进度、可随时取消
 - **回收站**：删除先进回收站，7 天内可还原，也能彻底删或一键清空
@@ -22,7 +30,8 @@
 - **图片缩略图**：列表里直接显示照片本身，滚得快也不卡
 - **用其他应用打开**：列出所有能处理这个文件的应用并带图标，自家那三个排在最前
 - **面包屑路径可点**：标题下面那行，每一节都能点，点哪节跳哪层，不用一级级按返回
-- **搜索**：在当前文件夹里连子文件夹一起找文件名，边打边出结果，结果第二行标出它藏在哪个子目录
+- **搜索**：在当前文件夹里连子文件夹一起找文件名，边打边出结果，结果第二行标出它藏在哪个子目录；
+  搜索框右边那个「当前 / 全部存储」胶囊一点，范围就换成整个内部存储
 - **属性**：名称、类型、位置、大小、修改时间、读写权限；文件夹的大小递归统计
 - 打开文件（交给系统里能处理它的应用）、分享（单个或批量）
 - 重命名（只选中主名，扩展名留着）、删除、新建文件夹
@@ -39,8 +48,41 @@
   改名、删除都能用，和本地一套操作手感。账号密码只存本机
 - **压缩包**：点 `.zip` / `.rar` 直接看里面有什么，不用先解压；能解压到同名文件夹，
   带 `../` 的条目会被挡掉
+- **带密码的压缩包**：碰到加密的 ZIP / RAR 会问一次密码，密码只留在本机内存里。
+  ZIP 走的是 PKWARE 传统加密（ZipCrypto），按中央目录自己解，不依赖系统库
 
 ## 版本记录
+
+### 1.4.0（2026-12-07）
+
+按「别人有、我们没有」的清单补了一轮，都是日常真会用到的东西：
+
+- **多标签页**：顶栏下面一条，`+` 开新页，点切页，`×` 关页，长按可以「只留这一页」；
+  关闭的开着的页记进本地，下次打开还是那几页
+- **存储分析**：递归统计，前三名数字是总大小 / 文件数 / 文件夹数，下面是占比条，
+  点文件夹往下钻、返回键退一层；带「停止」
+- **重复文件**：三道筛（大小 → 头 64 KB → 整份 SHA-256），按浪费空间排序；
+  一组里可以「留第一份、其余进回收站」，进的是回收站不是直接删
+- **校验和**：SHA-256，一次最多 8 个文件，结果可全选复制
+- **内置查看器**：图片按屏幕降采样解码（4000×3000 不会 OOM）、读 EXIF 方向自动转正、
+  双指缩放、双击放大、左右滑翻页；文本 UTF-8 严格解失败自动退 GBK，最长显示 2 MB
+- **跨目录全局搜索**：搜索框右边的范围胶囊，从「当前」切到「全部存储」，最多列 900 条
+- **带密码的 ZIP / RAR**：加密 ZIP 自己按中央目录解（Android 的 `java.util.zip.ZipFile`
+  一见加密标志就整包拒绝：`invalid CEN header (encrypted entry)`），RAR 交给 junrar
+
+**本版实测**（Redmi K80 至尊版 / Android 15）
+
+- 文件操作自测 **12 项 ALL PASS**（`--ez ztest true`）：
+  `copy files=3` / `冲突 dup=1 files=6` / `move moved=true` / `回收站 in=1 gone=true → restore=1 back=true` /
+  `zip entries=5/5` / `expand=旅行_7.jpg` / `sha256 len=64 same=true diff=true` /
+  `dups groups=1 files=2` / `analyze files=3 bytes=60001 sum=60001` / `tabs ok=true` / `清空 exists=false`
+- 加密 ZIP（自己造的 ZipCrypto 包，300 KB 二进制 + 中文名）：`listed=2 out=2 files=2 bytes=300040`
+- 加密 RAR（WinRAR `-p`）：`listed=2 out=2 bytes=300040`；无密码 RAR：`listed=1 out=1`
+- 明文 ZIP 回归：`listed=2 out=2 bytes=300040`
+- SHA-256 与设备自带 `sha256sum` 逐位一致
+- 全盘存储分析：**284 GB / 63,935 个文件 / 105 个文件夹**，约 50 秒，无 OOM
+- 重复文件（扫 Download）：**62 组 / 可腾出 271 MB**，最大一组是 70 MB 的 apk 两份
+- 体积 824,161 B（804.8 KB），比 1.3.0 多 24.7 KB，没加任何新的第三方库
 
 ### 1.3.0（2026-12-07）
 
@@ -118,10 +160,21 @@ EntryAdapter 的缩略图，没有新增任何第三方库。
 | SFTP | 同上全过（jsch） |
 | ZIP | `listed=4 out=4 files=4 bytes=24022` 与源包逐字节对得上 |
 | RAR5 | `out=3 files=3 bytes=21011` 与源包逐字节对得上 |
-| SMB | 代码走 jcifs-ng（SMB2），**本机没有可用的 SMB 服务端，未做端到端实测** |
+| SMB | `list=4 mkdir=ok put=ok get=21B mv=ok verify=ok rm=ok` 全过，服务端是 Windows 11 自带共享（强制签名开、拒绝非加密访问开） |
 
-SMB 那条不写「已通过」：手边只有 Windows 自带的共享，建共享要管理员权限，
-本机跑不起可写可读的测试服务端。等有环境再补测，测完把这一行改掉。
+SMB 这一项修好了三个叠在一起的问题，记在这里免得以后又踩：
+
+1. `new BaseConfiguration(false)` 会让 `getMinimumVersion()` 返回 null，连接时抛空指针，
+   报成 `Failed to connect: 0.0.0.0<00>`，看着像网络不通。jcifs-ng 2.1.10 只有传 `true`
+   才会把方言版本设成 SMB1 / SMB210。
+2. Android 自带的 `org.bouncycastle` 只有 provider、没有 asn1 包，`NtlmContext` 一初始化就
+   `NoClassDefFoundError`。这里按常量池引用裁出 157 个类（`tools/make_bc_min.py`，150 KB），
+   只留 asn1 与 util。
+3. `jcifs.util.Crypto.getMD4()` 要 `org.bouncycastle.jce.provider.BouncyCastleProvider`，
+   Android 上没有；而 NTLMv2 的 NT 哈希必须 MD4。于是自己写了 `Md4Digest`（六组标准向量验过）
+   配一个只注册 MD4 的 `MiniCrypto`，用 `Crypto.initProvider()` 注入。
+
+代价是 APK 多了 53 KB（728.8 → 780.8 KB），全是第 2 条的 dex。
 
 ## 联网口径
 
@@ -149,7 +202,8 @@ MIT License，全文见 [LICENSE](LICENSE)。APK 里也放了一份 `assets/LICE
 | `/Android/data`、`/Android/obb` | Android 11 起，即使有「所有文件访问权限」也读不到，只有 root 能进。ES、MT 现在同样进不去 |
 | 「所有文件访问权限」 | 首次打开要手动授一次。上不了 Google Play，自用侧载没问题 |
 | 网络存储的密码 | 明文存在应用私有目录里，别的应用读不到，但手机 root 后能看到。没有做加密 |
-| 加密的压缩包 | 带密码的 ZIP / RAR 还没做，会提示打不开 |
+| WinZip AES 加密的 ZIP | 只做了 PKWARE 传统加密（ZipCrypto）。`.zip` 里带 AES 标记的会明确提示解不开，不会静默出错 |
+| ZIP64（超大包） | 中央目录读到 zip64 标记时退回系统实现，加密条目就只能遗憾了 |
 | 回收站占的地方 | 在内部存储的 `.sextant_trash`，跟原文件同一块空间。手机存储很紧的时候，先清一次回收站 |
 
 ## 构建
@@ -184,6 +238,14 @@ d8 用 `sdk/cmdline-tools/latest/lib/r8.jar`，不用 build-tools 自带的 `d8.
 Activity 之间靠 intent 转发，方便用 adb 直接落到某一页（InfoActivity 不对外导出）：
 
 ```bash
+# 存储分析（--ez dup true 直接跑重复文件扫描）
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page analyze --es path /sdcard
+# 内置查看器
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page view --es path /sdcard/x.jpg
+# 加密压缩包：--es pass 预置密码
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip --es path /sdcard/x.zip \
+  --ez selftest true --es pass 你的密码
+# 标签页：--ez tab true 直接开三页
 # 关于页（--ez check true 会自动点一次检查更新）
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about --ez check true
 # 使用说明 / 免责与许可
@@ -237,6 +299,12 @@ src/
   NetBrowseActivity.java 网络存储浏览（下载 / 上传 / 改名 / 删除）
   ArchiveActivity.java  ZIP / RAR 查看与解压
   TrashActivity.java    回收站（还原 / 彻底删 / 清空）
+  AnalyzeActivity.java  存储分析（目录占比 / 大文件 / 重复文件）
+  ViewerActivity.java   内置看图与文本查看（缩放、翻页、编码识别）
+  Scanner.java          扫盘引擎（显式栈，不递归；重复文件三道筛）
+  Tabs.java             标签页状态与本地持久化
+  Hash.java             SHA-256 / MD5
+  ZipCrypt.java         带密码 ZIP 的中央目录解析与 PKWARE 解密
   EntryAdapter.java     ListView 适配器（行布局代码拼，无 XML；图片走缩略图）
   Entry.java            列表项
   L.java                界面语言（L.t("中文","English")）
@@ -265,17 +333,18 @@ tools/
   dav_server.py         WebDAV 自测服务端（8099）
   ftp_server.py         FTP 自测服务端（2121 / PASV 2122）
   SftpTestServer.java   SFTP 自测服务端（Apache MINA SSHD，2222）
+  mk_enc_zip.py         造一个 ZipCrypto 加密包，用来测解密路径
+  mk_smb_share.ps1      建 SMB 测试共享与账号（要管理员）
+  setup_smb_test.bat    上面那个的提权入口，双击跑
 ```
 
 ## 下一步
 
-1. 给 SMB 补一次端到端实测（本机没有测试服务端）
-2. 带密码的 ZIP / RAR
-3. 回收站按删除前的目录分组，翻起来比一长条清楚
-4. 复制 / 移动的「移到这边」快捷入口：长按文件夹直接「粘贴进来」
-5. 重复文件查找、SHA256 校验
-6. 存储占用排行（哪个目录最占地方）
-7. 双栏 / 平板分屏，拖拽移动
+1. 回收站按删除前的目录分组，翻起来比一长条清楚
+2. 双栏 / 平板分屏，拖拽移动
+3. 文本查看器能改能存（现在只能看）
+4. 自己压一个加密包发出去（需求少，排在后面）
+5. 网格视图（图片多的目录一屏看更多）
 
 ---
 

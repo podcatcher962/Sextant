@@ -74,7 +74,13 @@ CLASSES = ("cn/lanlan/sextant/MainActivity", "cn/lanlan/sextant/EntryAdapter",
            "cn/lanlan/sextant/SftpStore", "cn/lanlan/sextant/SmbStore",
            "cn/lanlan/sextant/L", "cn/lanlan/sextant/Fav",
            "cn/lanlan/sextant/Trash", "cn/lanlan/sextant/TrashActivity",
-           "cn/lanlan/sextant/Ops")
+           "cn/lanlan/sextant/Ops",
+           # SMB 用的 MD4：jcifs 要 MD4，Android 没有，自己实现
+           "cn/lanlan/sextant/Md4Digest", "cn/lanlan/sextant/MiniCrypto",
+           # 1.4.0：标签页、存储分析、内置查看器、校验和、加密压缩包
+           "cn/lanlan/sextant/Tabs", "cn/lanlan/sextant/Scanner",
+           "cn/lanlan/sextant/AnalyzeActivity", "cn/lanlan/sextant/ViewerActivity",
+           "cn/lanlan/sextant/Hash", "cn/lanlan/sextant/ZipCrypt")
 
 
 def dec(b):

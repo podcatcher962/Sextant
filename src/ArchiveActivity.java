@@ -58,10 +58,21 @@ public class ArchiveActivity extends Activity {
     private ProgressBar progBar;
     private TextView progText;
 
+    /** 这个包要密码。用户没输过、或者输错了，都走这条。 */
+    private static class NeedPass extends Exception {
+        NeedPass() { super("need password"); }
+    }
+
+    /** 用户输过的密码。同一个包只问一次。 */
+    private String pass;
+    /** 这次操作要不要带密码重来，用来避免反复弹同一个框。 */
+    private boolean askingPass;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         L.load(this);
+        Ui.wakeForTest(this, getIntent());
         Ui.applyTheme(this);   // 颜色要在建界面之前定下
         String p = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_PATH);
         if (p == null) {
@@ -74,6 +85,7 @@ public class ArchiveActivity extends Activity {
             finish();
             return;
         }
+        pass = getIntent() == null ? null : getIntent().getStringExtra("pass");
         setContentView(build());
         openArchive();
         // 自测入口：--es page zip --es path <包> --es selftest 1
@@ -88,6 +100,8 @@ public class ArchiveActivity extends Activity {
                 String tag = "SextantSelfTest";
                 String kind = src.getName().toLowerCase().endsWith(".rar") ? "rar" : "zip";
                 try {
+                    // 等列表先填上：列表更新是 post 到主线程的，跟这里抢时间
+                    try { Thread.sleep(1200); } catch (InterruptedException ignored) { }
                     delTree(dest);
                     if (!dest.mkdirs() && !dest.exists()) throw new Exception(L.t("建不了目标目录", "Can't create the target folder"));
                     int n = "rar".equals(kind) ? unrar(dest) : unzip(dest);
@@ -275,7 +289,7 @@ public class ArchiveActivity extends Activity {
                 String err = null;
                 try {
                     if (src.getName().toLowerCase().endsWith(".rar")) {
-                        Archive a = new Archive(src);
+                        Archive a = new Archive(src, pass);
                         try {
                             List<FileHeader> hs = a.getFileHeaders();
                             for (FileHeader h : hs) {
@@ -291,23 +305,34 @@ public class ArchiveActivity extends Activity {
                             a.close();
                         }
                     } else if (src.getName().toLowerCase().endsWith(".zip")) {
-                        ZipFile z = new ZipFile(src);
-                        try {
-                            Enumeration<? extends ZipEntry> en = z.entries();
-                            while (en.hasMoreElements()) {
-                                ZipEntry e = en.nextElement();
-                                String nm = e.getName();
-                                boolean dir = e.isDirectory() || nm.endsWith("/");
-                                out.add(Entry.of(nm, nm, dir, dir ? -1 : e.getSize(),
-                                        e.getTime()));
+                        // 先自己读中央目录：Android 的 ZipFile 一见加密标志就整包拒绝
+                        java.util.HashMap<String, ZipCrypt.Meta> meta = ZipCrypt.read(src);
+                        if (!meta.isEmpty()) {
+                            ArrayList<String> names = new ArrayList<String>(meta.keySet());
+                            java.util.Collections.sort(names);
+                            for (String nm : names) {
+                                ZipCrypt.Meta m2 = meta.get(nm);
+                                boolean dir = nm.endsWith("/");
+                                out.add(Entry.of(nm, nm, dir, dir ? -1 : m2.size,
+                                        ZipCrypt.mtime(m2.dosDate, m2.dosTime)));
                             }
-                        } finally {
-                            z.close();
+                        } else {
+                            listZipByJava(out);
                         }
                     } else {
                         err = L.t("这一版只认 ZIP 和 RAR。7z 请用别的应用打开。", "This version reads ZIP and RAR only. Open 7z with another app.");
                     }
                 } catch (final Exception e) {
+                    if (looksLikePassword(e)) {
+                        ui(new Runnable() {
+                            public void run() {
+                                askPass(new Runnable() {
+                                    public void run() { openArchive(); }
+                                });
+                            }
+                        });
+                        return;
+                    }
                     err = msg(e);
                 }
                 final String ferr = err;
@@ -377,6 +402,17 @@ public class ArchiveActivity extends Activity {
                         res[0] = unzip(dest);
                     }
                 } catch (final Exception e) {
+                    if (looksLikePassword(e)) {
+                        ui(new Runnable() {
+                            public void run() {
+                                hideProgress();
+                                askPass(new Runnable() {
+                                    public void run() { extractTo(dest); }
+                                });
+                            }
+                        });
+                        return;
+                    }
                     err = msg(e);
                 }
                 final String ferr = err;
@@ -409,6 +445,46 @@ public class ArchiveActivity extends Activity {
     }
 
     private int unzip(File dest) throws Exception {
+        java.util.HashMap<String, ZipCrypt.Meta> meta = ZipCrypt.read(src);
+        if (meta.isEmpty()) return unzipByJava(dest);   // zip64 之类，退回系统实现
+
+        boolean enc = false;
+        for (ZipCrypt.Meta m : meta.values()) {
+            if (ZipCrypt.encrypted(m)) { enc = true; break; }
+        }
+        if (enc && (pass == null || pass.length() == 0)) throw new NeedPass();
+
+        String base = dest.getCanonicalPath() + File.separator;
+        int n = 0;
+        for (ZipCrypt.Meta m : meta.values()) {
+            File out = safeTarget(base, m.name);
+            if (out == null) continue;
+            if (m.name.endsWith("/")) {
+                out.mkdirs();
+                continue;
+            }
+            File parent = out.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            FileOutputStream fo = new FileOutputStream(out);
+            try {
+                ZipCrypt.extractOne(src, m, pass, fo);
+            } catch (java.io.IOException ioe) {
+                if ("AES".equals(ioe.getMessage())) {
+                    throw new Exception(L.t(
+                            "这是 WinZip AES 加密的包，这一版解不开。",
+                            "This is a WinZip AES encrypted archive, which this version can't open."));
+                }
+                throw ioe;
+            } finally {
+                try { fo.close(); } catch (Exception ignored) { }
+            }
+            n++;
+        }
+        return n;
+    }
+
+    /** 老路子：交给 java.util.zip。只在自己解析失败（zip64）时用。 */
+    private int unzipByJava(File dest) throws Exception {
         ZipFile z = new ZipFile(src);
         int n = 0;
         try {
@@ -431,14 +507,8 @@ public class ArchiveActivity extends Activity {
                     int k;
                     while ((k = in.read(buf)) > 0) fo.write(buf, 0, k);
                 } finally {
-                    try {
-                        in.close();
-                    } catch (Exception ignored) {
-                    }
-                    try {
-                        fo.close();
-                    } catch (Exception ignored) {
-                    }
+                    try { in.close(); } catch (Exception ignored) { }
+                    try { fo.close(); } catch (Exception ignored) { }
                 }
                 n++;
             }
@@ -448,8 +518,23 @@ public class ArchiveActivity extends Activity {
         return n;
     }
 
+    private void listZipByJava(ArrayList<Entry> out) throws Exception {
+        ZipFile z = new ZipFile(src);
+        try {
+            Enumeration<? extends ZipEntry> en = z.entries();
+            while (en.hasMoreElements()) {
+                ZipEntry e = en.nextElement();
+                String nm = e.getName();
+                boolean dir = e.isDirectory() || nm.endsWith("/");
+                out.add(Entry.of(nm, nm, dir, dir ? -1 : e.getSize(), e.getTime()));
+            }
+        } finally {
+            z.close();
+        }
+    }
+
     private int unrar(File dest) throws Exception {
-        Archive a = new Archive(src);
+        Archive a = new Archive(src, pass);
         int n = 0;
         try {
             String base = dest.getCanonicalPath() + File.separator;
@@ -469,10 +554,7 @@ public class ArchiveActivity extends Activity {
                 try {
                     a.extractFile(h, fo);
                 } finally {
-                    try {
-                        fo.close();
-                    } catch (Exception ignored) {
-                    }
+                    try { fo.close(); } catch (Exception ignored) { }
                 }
                 n++;
             }
@@ -480,6 +562,65 @@ public class ArchiveActivity extends Activity {
             a.close();
         }
         return n;
+    }
+
+    // ------------------------------------------------------------ 密码
+
+    /** 这个异常是不是「要密码 / 密码不对」引起的。 */
+    private boolean looksLikePassword(Throwable t) {
+        for (Throwable x = t; x != null; x = x.getCause()) {
+            if (x instanceof NeedPass || x instanceof ZipCrypt.BadPassword) return true;
+            String m = x.getMessage();
+            if (m == null) continue;
+            String l = m.toLowerCase(java.util.Locale.US);
+            if (l.contains("password") || l.contains("decrypt")) return true;
+            // 有密码的情况下 CRC 对不上，基本就是密码错了
+            if (l.contains("crc") && pass != null && pass.length() > 0) return true;
+        }
+        return false;
+    }
+
+    /** 问一次密码，拿到就重跑刚才那步。 */
+    private void askPass(final Runnable retry) {
+        if (askingPass) return;
+        askingPass = true;
+
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint(L.t("压缩包的密码", "Archive password"));
+        et.setSingleLine(true);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        et.setTextColor(Ui.INK);
+        et.setHintTextColor(Ui.DIM);
+        int pad = Ui.dp(this, 18);
+        et.setPadding(pad, pad, pad, pad);
+
+        final AlertDialog d = Ui.dlg(this)
+                .setTitle(L.t("需要密码", "Password required"))
+                .setMessage(L.t("这个压缩包加密了，输入密码才能解开。密码只留在本机内存里，不上传。",
+                        "This archive is encrypted. The password stays in memory on this device."))
+                .setView(et)
+                .setPositiveButton(L.t("解开", "Open"), null)
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .create();
+        d.setOnShowListener(new DialogInterface.OnShowListener() {
+            public void onShow(DialogInterface x) {
+                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        String p2 = et.getText().toString();
+                        if (p2.length() == 0) return;
+                        pass = p2;
+                        askingPass = false;
+                        d.dismiss();
+                        retry.run();
+                    }
+                });
+            }
+        });
+        d.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            public void onDismiss(DialogInterface x) { askingPass = false; }
+        });
+        d.show();
     }
 
     /** 挡掉 ../ 这类穿越，解压出来的东西不许跑到目标目录外面。 */

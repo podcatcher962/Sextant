@@ -75,6 +75,17 @@ public class MainActivity extends Activity {
     private TextView empty;
     private EntryAdapter adapter;
 
+    /** 标签页。每个页只记一条路径，切页就是换目录重读一次。 */
+    private Tabs tabs;
+    private LinearLayout tabRow;
+    /** 搜索范围：假 = 当前文件夹，真 = 整个内部存储。 */
+    private boolean searchAll;
+    private TextView searchScope;
+    /** 这次搜索的根，用来算「藏在哪个子目录」。 */
+    private File searchBase;
+    /** 这次最多列多少条，范围不同上限不同。 */
+    private int walkLimit = 400;
+
     /** 搜索态：真值表示顶栏被输入框接管，列表里放的是搜索结果。 */
     private boolean inSearch;
     private String lastQuery = "";
@@ -116,11 +127,16 @@ public class MainActivity extends Activity {
             getWindow().getDecorView().setSystemUiVisibility(
                     Ui.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         }
+        tabs = Tabs.load(this, Environment.getExternalStorageDirectory().getAbsolutePath());
+        Ui.wakeForTest(this, getIntent());
         buildUi();
         requestPerm();
         // 自测入口：--es dir /sdcard/Download/Samples 直接落到某个目录
         String d = getIntent() == null ? null : getIntent().getStringExtra("dir");
-        if (d != null && new File(d).isDirectory()) open(new File(d));
+        if (d != null && new File(d).isDirectory()) {
+            tabs.reset(d);
+            open(new File(d));
+        }
         // 截图入口：--ei select 3 进来就选中前 3 项，用来看多选底栏
         final int selN = getIntent() == null ? 0 : getIntent().getIntExtra("select", 0);
         if (selN > 0) {
@@ -136,6 +152,32 @@ public class MainActivity extends Activity {
         }
         // 自测入口：--ez ztest true 跑一遍复制/移动/回收站/压缩
         if (getIntent() != null && getIntent().getBooleanExtra("ztest", false)) selfTest();
+        // 截图入口：--ez tab true 多开两页，看标签条
+        if (getIntent() != null && getIntent().getBooleanExtra("tab", false)) {
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    addTab();
+                    addTab();
+                    if (cur != null) open(cur.getParentFile() == null ? cur : cur.getParentFile());
+                }
+            }, 800);
+        }
+        // 截图入口：--ez hash true 对第一项算校验和
+        if (getIntent() != null && getIntent().getBooleanExtra("hash", false)) {
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    File f = null;
+                    for (Entry e : items) {
+                        if (!e.dir) { f = e.file; break; }
+                    }
+                    if (f != null) {
+                        sel.clear();
+                        sel.add(f.getAbsolutePath());
+                        doChecksum();
+                    }
+                }
+            }, 900);
+        }
         // 截图入口：--es trashadd "路径1|路径2" 直接塞进回收站，方便看那页
         String ta = getIntent() == null ? null : getIntent().getStringExtra("trashadd");
         if (ta != null) {
@@ -171,9 +213,32 @@ public class MainActivity extends Activity {
             a.putExtra(ArchiveActivity.EXTRA_PATH,
                     getIntent() == null ? null : getIntent().getStringExtra("path"));
             a.putExtra("selftest", getIntent() != null && getIntent().getBooleanExtra("selftest", false));
+            // 自测入口：--es pass 密码，验证加密压缩包那条路
+            a.putExtra("pass", getIntent() == null ? null : getIntent().getStringExtra("pass"));
             startActivity(a);
         } else if ("trash".equals(p)) {
             openTrash();
+        } else if ("analyze".equals(p)) {
+            // 截图/自测入口：--es page analyze [--es path /sdcard/xxx]
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    Intent i = new Intent(MainActivity.this, AnalyzeActivity.class);
+                    String ap = getIntent().getStringExtra("path");
+                    i.putExtra(AnalyzeActivity.EXTRA_PATH, ap != null ? ap
+                            : (cur == null ? Environment.getExternalStorageDirectory().getAbsolutePath()
+                                           : cur.getAbsolutePath()));
+                    if (getIntent().getBooleanExtra("dup", false)) i.putExtra(AnalyzeActivity.EXTRA_DUP, true);
+                    startActivity(i);
+                }
+            }, 600);
+        } else if ("view".equals(p)) {
+            // 截图入口：--es page view --es path /sdcard/x.jpg
+            final String vp = getIntent() == null ? null : getIntent().getStringExtra("path");
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    if (vp != null) ViewerActivity.open(MainActivity.this, new File(vp));
+                }
+            }, 600);
         } else if (p != null) {
             Intent i = new Intent(this, InfoActivity.class);
             i.putExtra(InfoActivity.PAGE, p);
@@ -240,7 +305,13 @@ public class MainActivity extends Activity {
             return;
         }
         if (permBanner != null) permBanner.setVisibility(View.GONE);
-        if (cur == null) open(Environment.getExternalStorageDirectory());
+        if (cur == null) {
+            File start = new File(tabs == null
+                    ? Environment.getExternalStorageDirectory().getAbsolutePath()
+                    : tabs.current());
+            open(start.isDirectory() ? start : Environment.getExternalStorageDirectory());
+        }
+        refreshTabs();
     }
 
     // ---------------------------------------------------------------- 权限
@@ -285,6 +356,7 @@ public class MainActivity extends Activity {
 
         root.addView(makeTopBar());
         root.addView(hairline());
+        root.addView(makeTabs());
 
         // 搜索时用一条细状态条报结果数，不去挤顶栏那两行
         searchStatus = new TextView(this);
@@ -460,6 +532,22 @@ public class MainActivity extends Activity {
         });
         searchGroup.addView(searchEdit);
 
+        searchScope = new TextView(this);
+        searchScope.setTextSize(12f);
+        searchScope.setTextColor(Ui.ACCENT);
+        searchScope.setGravity(Gravity.CENTER);
+        searchScope.setBackground(Ui.pill(Ui.ACCENT_BG, Ui.dp(this, 10)));
+        searchScope.setPadding(Ui.dp(this, 9), Ui.dp(this, 4), Ui.dp(this, 9), Ui.dp(this, 4));
+        searchScope.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                searchAll = !searchAll;
+                syncScope();
+                if (lastQuery.length() > 0) runSearch(lastQuery);
+                changeStatus();
+            }
+        });
+        searchGroup.addView(searchScope);
+
         TextView cancel = new TextView(this);
         cancel.setText(L.t("取消", "Cancel"));
         cancel.setTextSize(14f);
@@ -502,6 +590,150 @@ public class MainActivity extends Activity {
     private void switchLang() {
         L.save(this, !L.en);
         restart();
+    }
+
+    // ---------------------------------------------------------------- 标签页
+
+    /**
+     * 标签条。放在顶栏下面，一直可见 —— 只有一个页的时候也显示，
+     * 不然没人会想到「这里还能开第二页」，功能等于没做。
+     */
+    private View makeTabs() {
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        hs.setBackgroundColor(Ui.BG2);
+        tabRow = new LinearLayout(this);
+        tabRow.setOrientation(LinearLayout.HORIZONTAL);
+        tabRow.setGravity(Gravity.CENTER_VERTICAL);
+        tabRow.setPadding(Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 5));
+        hs.addView(tabRow, new FrameLayout.LayoutParams(WC, WC));
+        refreshTabs();
+        return hs;
+    }
+
+    private void refreshTabs() {
+        if (tabRow == null || tabs == null) return;
+        tabRow.removeAllViews();
+        for (int i = 0; i < tabs.size(); i++) tabRow.addView(tabChip(i));
+        tabRow.addView(plusChip());
+    }
+
+    private View tabChip(final int i) {
+        final boolean on = i == tabs.index();
+        LinearLayout chip = new LinearLayout(this);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setBackground(Ui.pill(on ? Ui.ACCENT_BG : 0x00000000, Ui.dp(this, 10)));
+        chip.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 7), Ui.dp(this, 5));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WC, WC);
+        lp.rightMargin = Ui.dp(this, 4);
+        chip.setLayoutParams(lp);
+
+        TextView t = new TextView(this);
+        String name = labelOf(new File(tabs.at(i)));
+        t.setText(name);
+        t.setTextSize(12f);
+        t.setTextColor(on ? Ui.ACCENT : Ui.SUB);
+        t.setTypeface(Typeface.create("sans-serif-medium", on ? Typeface.BOLD : Typeface.NORMAL));
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setMaxWidth(Ui.dp(this, 112));
+        chip.addView(t);
+
+        if (tabs.size() > 1) {
+            TextView x = new TextView(this);
+            x.setText("×");
+            x.setTextSize(14f);
+            x.setTextColor(on ? Ui.ACCENT : Ui.DIM);
+            x.setPadding(Ui.dp(this, 5), 0, Ui.dp(this, 2), Ui.dp(this, 1));
+            x.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { closeTab(i); }
+            });
+            chip.addView(x);
+        }
+
+        chip.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { switchTab(i); }
+        });
+        chip.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) { tabMenu(i, v); return true; }
+        });
+        return chip;
+    }
+
+    private View plusChip() {
+        TextView t = new TextView(this);
+        t.setText("+");
+        t.setTextSize(15f);
+        t.setTextColor(Ui.SUB);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(Ui.pill(Ui.BG, Ui.dp(this, 10)));
+        t.setPadding(Ui.dp(this, 9), 0, Ui.dp(this, 9), Ui.dp(this, 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WC, WC);
+        lp.leftMargin = Ui.dp(this, 1);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { addTab(); }
+        });
+        return t;
+    }
+
+    private void tabMenu(final int i, View v) {
+        PopupMenu pm = new PopupMenu(this, v);
+        pm.getMenu().add(0, 1, 0, L.t("新建标签页", "New tab"));
+        pm.getMenu().add(0, 2, 1, L.t("关闭这一页", "Close this tab"));
+        if (tabs.size() > 1) pm.getMenu().add(0, 3, 2, L.t("只留这一页", "Close the others"));
+        pm.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
+            public boolean onMenuItemClick(android.view.MenuItem it) {
+                if (it.getItemId() == 1) addTab();
+                else if (it.getItemId() == 2) closeTab(i);
+                else if (it.getItemId() == 3) {
+                    tabs.closeOthers(i);
+                    tabs.save(MainActivity.this);
+                    refreshTabs();
+                    open(new File(tabs.current()));
+                }
+                return true;
+            }
+        });
+        pm.show();
+    }
+
+    private void addTab() {
+        String path = cur == null
+                ? Environment.getExternalStorageDirectory().getAbsolutePath()
+                : cur.getAbsolutePath();
+        tabs.add(path);
+        tabs.save(this);
+        refreshTabs();
+        toast(L.t("新开了一页", "New tab"));
+    }
+
+    private void switchTab(int i) {
+        if (i == tabs.index()) {
+            if (inSearch) exitSearch(true);
+            return;
+        }
+        tabs.setIndex(i);
+        File d = new File(tabs.current());
+        if (!d.isDirectory()) {
+            tabs.close(i, Environment.getExternalStorageDirectory().getAbsolutePath());
+            d = new File(tabs.current());
+        }
+        if (inSearch) exitSearch(false);
+        open(d);
+    }
+
+    private void closeTab(int i) {
+        tabs.close(i, Environment.getExternalStorageDirectory().getAbsolutePath());
+        tabs.save(this);
+        refreshTabs();
+        File d = new File(tabs.current());
+        if (cur == null || !cur.getAbsolutePath().equals(d.getAbsolutePath())) {
+            if (inSearch) exitSearch(false);
+            open(d);
+        }
     }
 
     private LinearLayout makePermBanner() {
@@ -671,6 +903,11 @@ public class MainActivity extends Activity {
         cur = d;
         lastCount = -1;
         exitSelect();
+        if (tabs != null) {
+            tabs.setCurrent(d.getAbsolutePath());
+            tabs.save(this);
+            refreshTabs();
+        }
         updateHeader();
         load();
     }
@@ -814,7 +1051,10 @@ public class MainActivity extends Activity {
         normalGroup.setVisibility(View.GONE);
         searchGroup.setVisibility(View.VISIBLE);
         searchStatus.setVisibility(View.VISIBLE);
-        searchStatus.setText(L.t("输入关键词，在当前文件夹里连子文件夹一起找", "Type to search this folder and its subfolders"));
+        syncScope();
+        searchStatus.setText(searchAll
+                ? L.t("输入关键词，在整个内部存储里找，可能要久一点", "Type to search all of internal storage — may take a moment")
+                : L.t("输入关键词，在当前文件夹里连子文件夹一起找", "Type to search this folder and its subfolders"));
         searchEdit.setText("");
         lastQuery = "";
         lastCount = -1;
@@ -851,15 +1091,34 @@ public class MainActivity extends Activity {
         } catch (Throwable t) { }
     }
 
+    /** 搜索范围胶囊上的字，跟着 searchAll 走。 */
+    private void syncScope() {
+        if (searchScope == null) return;
+        searchScope.setText(searchAll ? L.t("全部存储", "All") : L.t("当前", "Here"));
+        searchEdit.setHint(searchAll
+                ? L.t("搜索整个内部存储", "Search all storage")
+                : L.t("搜索当前文件夹", "Search this folder"));
+    }
+
+    private void changeStatus() {
+        if (!inSearch) return;
+        if (lastQuery.length() > 0) return;
+        searchStatus.setText(searchAll
+                ? L.t("输入关键词，在整个内部存储里找，可能要久一点", "Type to search all of internal storage — may take a moment")
+                : L.t("输入关键词，在当前文件夹里连子文件夹一起找", "Type to search this folder and its subfolders"));
+    }
+
     private void runSearch(final String q) {
         if (!inSearch) return;
         if (q.length() == 0) {
-            searchStatus.setText(L.t("输入关键词，在当前文件夹里连子文件夹一起找", "Type to search this folder and its subfolders"));
+            changeStatus();
             load();
             return;
         }
         final int gen = ++searchGen;
-        final File base = cur;
+        final File base = searchAll ? Environment.getExternalStorageDirectory() : cur;
+        searchBase = base;
+        walkLimit = searchAll ? 900 : 400;
         final boolean hid = showHidden;
         searchStatus.setText(L.t("搜索中…", "Searching…"));
         new Thread(new Runnable() {
@@ -878,7 +1137,9 @@ public class MainActivity extends Activity {
                         searchStatus.setText(out.isEmpty()
                                 ? L.t("没有匹配的文件", "No matching files")
                                 : L.t("找到 " + out.size() + " 项", out.size() + " found")
-                                  + (out.size() >= 400 ? L.t("（只列前 400 项，再精确一点）", " (first 400 shown, try a narrower word)") : ""));
+                                  + (out.size() >= walkLimit
+                                     ? L.t("（只列前 " + walkLimit + " 项，再精确一点）",
+                                           " (first " + walkLimit + " shown, try a narrower word)") : ""));
                     }
                 });
             }
@@ -887,7 +1148,7 @@ public class MainActivity extends Activity {
 
     /** 递归找名字里含关键词的项。限深限数，别把整个盘扫穿。 */
     private void walk(File d, String q, ArrayList<Entry> out, boolean hid, int depth) {
-        if (out.size() >= 400 || depth > 12) return;
+        if (out.size() >= walkLimit || depth > 16) return;
         File[] fs;
         try {
             fs = d.listFiles();
@@ -896,7 +1157,7 @@ public class MainActivity extends Activity {
         }
         if (fs == null) return;
         for (File f : fs) {
-            if (out.size() >= 400) return;
+            if (out.size() >= walkLimit) return;
             String n = f.getName();
             if (!hid && n.startsWith(".")) continue;
             if (n.toLowerCase(Locale.US).contains(q)) {
@@ -911,8 +1172,8 @@ public class MainActivity extends Activity {
     /** 搜索结果第二行显示的相对位置，比整条绝对路径短得多。 */
     private String relPath(File f) {
         String parent = f.getParent();
-        if (parent == null || cur == null) return "";
-        String base = cur.getAbsolutePath();
+        if (parent == null || searchBase == null) return "";
+        String base = searchBase.getAbsolutePath();
         if (parent.equals(base)) return L.t("当前文件夹", "this folder");
         if (parent.startsWith(base + "/")) return parent.substring(base.length() + 1);
         return parent;
@@ -935,6 +1196,8 @@ public class MainActivity extends Activity {
     }
 
     private void openFile(File f) {
+        // 图片和纯文本先用自己的查看器：点开一张照片不用跳出应用
+        if (ViewerActivity.open(this, f)) return;
         String ext = Ui.extOf(f.getName()).toLowerCase(java.util.Locale.US);
         if ("zip".equals(ext) || "rar".equals(ext)) {
             // 压缩包自己有地方去：先看里面有什么，再决定解压到哪。
@@ -1811,7 +2074,8 @@ public class MainActivity extends Activity {
             m.add(0, 18, 2, L.t("批量重命名", "Batch rename"));
             m.add(0, 19, 3, L.t("压缩成 ZIP", "Compress to ZIP"));
             m.add(0, 20, 4, L.t("用其他应用打开", "Open with"));
-            m.add(0, 21, 5, L.t("彻底删除", "Delete forever"));
+            m.add(0, 22, 5, L.t("校验和（SHA-256）", "Checksum (SHA-256)"));
+            m.add(0, 21, 6, L.t("彻底删除", "Delete forever"));
         } else {
             int tn = Trash.count();
             m.add(0, 12, 0, L.t("网络存储", "Network storage"));
@@ -1825,7 +2089,8 @@ public class MainActivity extends Activity {
                         ? L.t("取消收藏这个文件夹", "Unfavorite this folder")
                         : L.t("收藏这个文件夹", "Favorite this folder"));
             }
-            m.add(0, 13, 7, L.t("外观：", "Theme: ") + Ui.themeName(Ui.themeMode));
+            m.add(0, 23, 7, L.t("存储分析", "Storage analyzer"));
+            m.add(0, 13, 8, L.t("外观：", "Theme: ") + Ui.themeName(Ui.themeMode));
             m.add(0, 10, 8, L.t("使用说明", "Help"));
             m.add(0, 11, 9, L.t("免责与许可", "Terms & license"));
             m.add(0, 8, 10, L.t("关于", "About"));
@@ -1862,6 +2127,8 @@ public class MainActivity extends Activity {
             case 19: doZip(); break;
             case 20: doOpenWith(); break;
             case 21: doDeleteForever(); break;
+            case 22: doChecksum(); break;
+            case 23: doAnalyze(); break;
             case 100: selectAll(); break;
             default: break;
         }
@@ -1968,7 +2235,48 @@ public class MainActivity extends Activity {
                     sb.append("expand=").append(nm).append('\n');
                     if (!"旅行_7.jpg".equals(nm)) bad++;
 
-                    // 7. 回收站清空
+                    // 7. 校验和：同样的字节算出来一样，多一个字节就不一样
+                    File hx = new File(base, "h");
+                    hx.mkdirs();
+                    write(hx, "x1.txt", 20000);
+                    write(hx, "x2.txt", 20000);
+                    write(hx, "y.txt", 20001);
+                    String s1 = Hash.sha256(new File(hx, "x1.txt"));
+                    String s2 = Hash.sha256(new File(hx, "x2.txt"));
+                    String s3 = Hash.sha256(new File(hx, "y.txt"));
+                    sb.append("sha256 len=").append(s1.length())
+                      .append(" same=").append(s1.equals(s2))
+                      .append(" diff=").append(!s1.equals(s3)).append('\n');
+                    if (s1.length() != 64 || !s1.equals(s2) || s1.equals(s3)) bad++;
+
+                    // 8. 重复文件：两份一样、一份不同，只应报出一组两个
+                    ArrayList<ArrayList<File>> dg = Scanner.dups(hx,
+                            new java.util.concurrent.atomic.AtomicBoolean(false), null);
+                    int dgN = dg.size();
+                    int dgF = dgN > 0 ? dg.get(0).size() : 0;
+                    sb.append("dups groups=").append(dgN).append(" files=").append(dgF).append('\n');
+                    if (dgN != 1 || dgF != 2) bad++;
+
+                    // 9. 存储分析：根下各子项加起来应该等于总量
+                    Scanner.Report rep = Scanner.analyze(hx,
+                            new java.util.concurrent.atomic.AtomicBoolean(false), null);
+                    long sum = rep.rootFilesBytes;
+                    for (Scanner.Row rr : rep.dirRows) sum += rr.size;
+                    sb.append("analyze files=").append(rep.files)
+                      .append(" bytes=").append(rep.bytes).append(" sum=").append(sum).append('\n');
+                    if (rep.files != 3 || sum != rep.bytes) bad++;
+
+                    // 10. 标签页：开两页、关掉左边那页，当前页应落到 /b
+                    Tabs tb = new Tabs();
+                    tb.add("/a");
+                    tb.add("/b");
+                    boolean okT = tb.size() == 2 && tb.index() == 1 && "/b".equals(tb.current());
+                    tb.close(0, "/");
+                    okT = okT && tb.size() == 1 && "/b".equals(tb.current());
+                    sb.append("tabs ok=").append(okT).append('\n');
+                    if (!okT) bad++;
+
+                    // 11. 回收站清空
                     Trash.clear();
                     sb.append("trash cleared exists=").append(Trash.dir().exists()).append('\n');
                     if (Trash.dir().exists()) bad++;
@@ -2001,6 +2309,96 @@ public class MainActivity extends Activity {
         int n = 0;
         for (File f : fs) n += f.isDirectory() ? countFiles(f) : 1;
         return n;
+    }
+
+    private void doAnalyze() {
+        Intent i = new Intent(this, AnalyzeActivity.class);
+        i.putExtra(AnalyzeActivity.EXTRA_PATH, cur == null
+                ? Environment.getExternalStorageDirectory().getAbsolutePath()
+                : cur.getAbsolutePath());
+        startActivity(i);
+    }
+
+    /**
+     * 校验和。只读文件，不改任何东西 —— 用户拿它跟别处对一下「是不是同一份」。
+     * 一次最多 8 项，多了那个对话框就没法看了。
+     */
+    private void doChecksum() {
+        if (sel.isEmpty()) return;
+        final ArrayList<String> paths = new ArrayList<String>(sel);
+        if (paths.size() > 8) {
+            toast(L.t("一次最多算 8 个", "Up to 8 files at a time"));
+            return;
+        }
+        final String[] tag = {L.t("已算 ", "done ")};
+        final AlertDialog wait = Ui.dlg(this)
+                .setTitle(L.t("正在计算 SHA-256", "Computing SHA-256"))
+                .setMessage("0 / " + paths.size())
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .create();
+        final boolean[] stop = new boolean[]{false};
+        wait.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            public void onDismiss(DialogInterface x) { stop[0] = true; }
+        });
+        wait.show();
+
+        new Thread(new Runnable() {
+            public void run() {
+                final StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < paths.size() && !stop[0]; i++) {
+                    File f = new File(paths.get(i));
+                    String h;
+                    try {
+                        h = Hash.sha256(f);
+                    } catch (Throwable t) {
+                        h = L.t("读不出来", "unreadable");
+                    }
+                    sb.append(f.getName()).append('\n').append(h).append('\n').append('\n');
+                    final int n = i + 1;
+                    ui.post(new Runnable() {
+                        public void run() {
+                            try { wait.setMessage(n + " / " + paths.size()); } catch (Throwable ignored) { }
+                        }
+                    });
+                }
+                if (stop[0]) return;
+                final String body = sb.toString().trim();
+                ui.post(new Runnable() {
+                    public void run() {
+                        try { wait.dismiss(); } catch (Throwable ignored) { }
+                        showHashes(body);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void showHashes(final String body) {
+        android.widget.TextView tv = new android.widget.TextView(this);
+        tv.setText(body);
+        tv.setTextSize(12f);
+        tv.setTextColor(Ui.INK);
+        tv.setTypeface(Typeface.MONOSPACE);
+        tv.setTextIsSelectable(true);
+        int p = Ui.dp(this, 16);
+        tv.setPadding(p, Ui.dp(this, 8), p, Ui.dp(this, 4));
+
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(tv);
+
+        Ui.dlg(this)
+                .setTitle(L.t("SHA-256", "SHA-256"))
+                .setView(sv)
+                .setPositiveButton(L.t("复制全部", "Copy all"), new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        android.content.ClipboardManager cm =
+                                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("sha256", body));
+                        toast(L.t("已复制", "Copied"));
+                    }
+                })
+                .setNegativeButton(L.t("关闭", "Close"), null)
+                .show();
     }
 
     // ---------------------------------------------------------------- 杂项

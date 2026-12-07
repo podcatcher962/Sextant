@@ -25,13 +25,42 @@ import java.util.List;
  */
 public class SmbStore implements Store {
 
+    /**
+     * jcifs 算 NTLMv2 时要 MD4，默认去 new BouncyCastleProvider()，Android 上没有这个类。
+     * 这里把只带 MD4 的壳塞给它。必须在使用 MD4 之前完成，所以放静态块。
+     */
+    static {
+        try {
+            jcifs.util.Crypto.initProvider(new MiniCrypto());
+        } catch (Throwable ignore) {
+            // 已经被别的路径初始化过就算了
+        }
+    }
+
     private final Remote r;
     private final CIFSContext ctx;
     private final String root;
 
     SmbStore(Remote r) throws Exception {
         this.r = r;
-        Configuration cfg = new BaseConfiguration(false);
+        // 必须传 true：jcifs-ng 2.1.10 的 BaseConfiguration(boolean) 在 false 分支
+        // 不给方言版本设默认值，getMinimumVersion() 返回 null，连接时抛空指针，
+        // 表现成 "Failed to connect: 0.0.0.0<00>"。传 true 时 min/max 是 SMB1/SMB210。
+        Configuration cfg = new BaseConfiguration(true);
+        // 再一个坑：Android 自带 org.bouncycastle 只有 provider，没有 asn1 包，
+        // 默认走 SPNEGO 时 NegTokenInit 一初始化就 NoClassDefFoundError。
+        // 打开裸 NTLM 就不碰 SPNEGO 了。BaseConfiguration 全是硬编码字段、没有 setter、
+        // 也不读系统属性，只能反射改。
+        try {
+            java.lang.reflect.Field uf = BaseConfiguration.class.getDeclaredField("useRawNTLM");
+            uf.setAccessible(true);
+            uf.setBoolean(cfg, true);
+            java.lang.reflect.Field vf = BaseConfiguration.class.getDeclaredField("minimumVersion");
+            vf.setAccessible(true);
+            if (vf.get(cfg) == null) vf.set(cfg, jcifs.DialectVersion.SMB202);
+        } catch (Throwable ignore) {
+            // 反射失败就还是走原来的路，至少不会比之前更差
+        }
         ctx = new BaseContext(cfg).withCredentials(
                 new NtlmPasswordAuthenticator(
                         r.domain == null ? "" : r.domain,

@@ -134,6 +134,18 @@ public final class Ui {
         return new android.app.AlertDialog.Builder(ctx);
     }
 
+    /**
+     * 调试用：带 --ez wake true 启动时点亮屏幕并越过锁屏。
+     * MIUI 不给 adb 注入按键（INJECT_EVENTS），屏幕熄了就没法截图；
+     * 平时不带这个参数，什么都不做。
+     */
+    public static void wakeForTest(android.app.Activity a, android.content.Intent i) {
+        if (i == null || !i.getBooleanExtra("wake", false)) return;
+        a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                | android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
     public static int dp(Context c, float v) {
         init(c);
         return (int) (v * density + 0.5f);
