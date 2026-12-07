@@ -72,6 +72,7 @@ public class NetBrowseActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         L.load(this);
+        Ui.applyTheme(this);   // 颜色要在建界面之前定下
         long id = getIntent() == null ? 0 : getIntent().getLongExtra(NetActivity.EXTRA_ID, 0);
         remote = Remote.byId(this, id);
         if (remote == null) {
@@ -414,7 +415,7 @@ public class NetBrowseActivity extends Activity {
                 final String r = log.toString();
                 ui(new Runnable() {
                     public void run() {
-                        new AlertDialog.Builder(NetBrowseActivity.this)
+                        Ui.dlg(NetBrowseActivity.this)
                                 .setTitle(L.t("自测结果", "Self-test result"))
                                 .setMessage(r)
                                 .setPositiveButton(L.t("好", "OK"), null)
@@ -587,7 +588,7 @@ public class NetBrowseActivity extends Activity {
                         String s = L.t("下载完成 " + fok + " 个\n保存在 " + dir.getAbsolutePath(),
                                 "Downloaded " + fok + " files\nSaved to " + dir.getAbsolutePath());
                         if (ffail > 0) s += L.t("\n失败 " + ffail + " 个：" + ferr, "\nFailed " + ffail + ": " + ferr);
-                        new AlertDialog.Builder(NetBrowseActivity.this)
+                        Ui.dlg(NetBrowseActivity.this)
                                 .setTitle(ffail > 0 ? L.t("有失败", "Some failed") : L.t("下载完成", "Download complete"))
                                 .setMessage(s)
                                 .setPositiveButton(L.t("好", "OK"), null)
@@ -600,7 +601,7 @@ public class NetBrowseActivity extends Activity {
 
     private void doDelete() {
         if (sel.isEmpty()) return;
-        new AlertDialog.Builder(this)
+        Ui.dlg(this)
                 .setTitle(L.t("删除选中的 " + sel.size() + " 项？", "Delete " + sel.size() + " selected?"))
                 .setMessage(L.t("远程服务器上的东西会真的删掉，不进回收站。", "Items on the server are deleted for good, not moved to a trash bin."))
                 .setNegativeButton(L.t("取消", "Cancel"), null)
@@ -664,7 +665,7 @@ public class NetBrowseActivity extends Activity {
         int dot = n.lastIndexOf('.');
         if (!e.dir && dot > 0) ed.setSelection(0, dot);
 
-        new AlertDialog.Builder(this)
+        Ui.dlg(this)
                 .setTitle(L.t("改名", "Rename"))
                 .setView(ed)
                 .setNegativeButton(L.t("取消", "Cancel"), null)
@@ -710,7 +711,7 @@ public class NetBrowseActivity extends Activity {
         ed.setInputType(InputType.TYPE_CLASS_TEXT);
         ed.setPadding(Ui.dp(this, 20), Ui.dp(this, 12), Ui.dp(this, 20), Ui.dp(this, 12));
 
-        new AlertDialog.Builder(this)
+        Ui.dlg(this)
                 .setTitle(L.t("新建文件夹", "New folder"))
                 .setView(ed)
                 .setNegativeButton(L.t("取消", "Cancel"), null)
@@ -891,7 +892,7 @@ public class NetBrowseActivity extends Activity {
         progBar.setLayoutParams(blp);
         box.addView(progBar);
 
-        progDlg = new AlertDialog.Builder(this)
+        progDlg = Ui.dlg(this)
                 .setView(box)
                 .setNegativeButton(L.t("后台继续", "Keep running in background"), null)
                 .setCancelable(false)

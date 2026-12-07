@@ -1,10 +1,10 @@
 # Sextant
 
-安卓本地文件管理。纯原生 Java，界面不依赖任何第三方库，APK 约 700 KB
+安卓本地文件管理。纯原生 Java，界面不依赖任何第三方库，APK 约 730 KB
 （体积主要来自四个协议与解压库：jsch、jcifs-ng、junrar、slf4j-api）。
 
 界面中英双语，首页顶栏右侧那个 `EN` / `中` 胶囊点一下就能换，选择会记住；
-第一次打开跟系统语言走。
+第一次打开跟系统语言走。深浅色三档（跟随系统 / 浅色 / 深色），选了同样记得住。
 
 > 名字取「六分仪」：航海时拿在手里、对着目标量出自己在哪的仪器。
 > 文件管理器干的也是这件事——先知道自己站在哪一层，再决定往哪走。
@@ -13,14 +13,23 @@
 ## 现在能做什么
 
 - 浏览内部存储，文件夹优先，可按名称 / 大小 / 时间 / 类型排序，正序倒序
+- **复制 / 移动 / 粘贴**：选中后复制或剪下，进到目标目录从底下的提示条粘贴；
+  同名问一句「都留 / 覆盖 / 跳过」，整批带进度、可随时取消
+- **回收站**：删除先进回收站，7 天内可还原，也能彻底删或一键清空
+- **收藏夹**：常用目录钉住，菜单里一点就跳过去
+- **批量重命名**：规则里用 `{name}` `{n}` `{ext}`，输入时实时预览前三条结果
+- **压缩成 ZIP**：多选后打包，带进度
+- **图片缩略图**：列表里直接显示照片本身，滚得快也不卡
+- **用其他应用打开**：列出所有能处理这个文件的应用并带图标，自家那三个排在最前
 - **面包屑路径可点**：标题下面那行，每一节都能点，点哪节跳哪层，不用一级级按返回
 - **搜索**：在当前文件夹里连子文件夹一起找文件名，边打边出结果，结果第二行标出它藏在哪个子目录
 - **属性**：名称、类型、位置、大小、修改时间、读写权限；文件夹的大小递归统计
 - 打开文件（交给系统里能处理它的应用）、分享（单个或批量）
 - 重命名（只选中主名，扩展名留着）、删除、新建文件夹
-- 长按进多选，批量删除 / 分享
+- 长按进多选，批量复制 / 移动 / 改名 / 分享 / 删除
 - **中英双语**：所有界面文字、菜单、对话框、错误提示、使用说明、关于、免责全部两套，
   首页顶栏一键切换，不用去系统设置改语言
+- **深色主题**：跟随系统 / 浅色 / 深色三档，选了记得住；图标和分类色块跟着换，不是简单反色
 - 隐藏文件默认不显示，菜单里可以打开
 - 图标全部现画：文件夹是夹子，文件按扩展名给底色（文档红、图片绿、音频橙、视频紫、压缩包棕）
 - **使用说明、免责与许可、关于**：应用内独立页面，不是一行 toast
@@ -32,6 +41,43 @@
   带 `../` 的条目会被挡掉
 
 ## 版本记录
+
+### 1.3.0（2026-12-07）
+
+把「能看」补成「能干活的」。
+
+- **复制 / 移动 / 粘贴**：多选底栏最左两个。复制或剪下之后，屏幕底下浮出一条
+  提示（`已复制 3 项` + `粘贴到此处` + `×`），进任何目录都还在。
+  同名不问不行：目标里已有同名的先问「两份都留 / 覆盖 / 跳过」。
+  整批带进度条，随时可取消；同分区走 rename，瞬间完成不占第二份空间
+- **回收站**：删除改为搬进 `/sdcard/.sextant_trash`，索引记原路径和删除时间。
+  独立页面可逐项还原 / 彻底删 / 清空，过 7 天自动清。
+  真要一次删干净走「更多 → 彻底删除」
+- **收藏夹**：`⋮ → 收藏这个文件夹`，「⋮ → 收藏夹」里列出来，点一下跳过去
+- **深色主题**：跟随系统 / 浅色 / 深色三档，选完记在本地。配色是单独一套
+  （背景 `#121418`、文字 `#E6E9EE`），文件夹图标、类型色块、勾选圈都跟着换。
+  弹窗按深浅套不同系统主题，不会出现「白底浅灰字」
+- **批量重命名**：`{name}` 原名、`{n}` 序号、`{ext}` 扩展名，输入时实时预览前三条
+- **压缩成 ZIP**：多选打包，默认名取当前目录名，带进度与取消
+- **图片缩略图**：128px 降采样解码，两个线程的池子，最多缓存 120 张
+- **用其他应用打开**：露出真实应用列表（图标 + 名字），自家那几个置顶并带 `·` 标记
+- 新增 `<queries>` 声明，Android 11 起不声明的话应用列表只剩自己
+- 顺手修：`forceDarkAllowed=false`，系统深色模式下不再把浅色界面反成一半
+
+本版实测（真机 Redmi K80 至尊版，Android 15）：
+
+| 项 | 结果 |
+|---|---|
+| 文件操作自测 | `copy ok=1 files=3` / `conflict dup=1 files=6` / `move ok=1 moved=true` / `trash in=1 gone=true` / `restore=1 back=true` / `zip entries=5` / `expand=旅行_7.jpg` / `clear exists=false`，**ALL PASS** |
+| WebDAV | `list=3 mkdir=ok put=ok get=21B mv=ok verify=ok rm=ok` 全过 |
+| FTP | `list=4 mkdir=ok put=ok get=21B mv=ok verify=ok rm=ok` 全过 |
+| 界面 | 浅色 / 深色各截：首页、多选、回收站、网络存储、关于、帮助、打开方式、粘贴条，无错位与残留 |
+| 弹窗 | 深色下为深底浅字，浅色下为白底黑字；同名、批量改名、压缩、主题四个对话框逐一看过 |
+| 体积 | 746,337 B（728.8 KB），比 1.2.0 多 24.0 KB |
+
+体积涨的这 24 KB 全是新代码：Ops（复制移动压缩）、Trash、Fav、TrashActivity、
+EntryAdapter 的缩略图，没有新增任何第三方库。
+
 
 ### 1.2.0（2026-12-06）
 
@@ -104,6 +150,7 @@ MIT License，全文见 [LICENSE](LICENSE)。APK 里也放了一份 `assets/LICE
 | 「所有文件访问权限」 | 首次打开要手动授一次。上不了 Google Play，自用侧载没问题 |
 | 网络存储的密码 | 明文存在应用私有目录里，别的应用读不到，但手机 root 后能看到。没有做加密 |
 | 加密的压缩包 | 带密码的 ZIP / RAR 还没做，会提示打不开 |
+| 回收站占的地方 | 在内部存储的 `.sextant_trash`，跟原文件同一块空间。手机存储很紧的时候，先清一次回收站 |
 
 ## 构建
 
@@ -155,26 +202,49 @@ adb shell am start -n cn.lanlan.sextant/.MainActivity --es page net \
 # 压缩包：--ez selftest true 会自己解压到 _selftest_out 并把结果写进 logcat
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip \
   --es path /sdcard/Download/x.zip --ez selftest true
+# 文件操作自测：复制、同名冲突、移动、回收站收进与还原、压缩、改名规则
+# 结果同样写 SextantSelfTest，最后一行是 ALL PASS 或 FAIL n
+adb shell am start -n cn.lanlan.sextant/.MainActivity --ez ztest true
+# 外观三档：dark / light / auto
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es theme dark
+# 回收站页；或者塞几项进去再看
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page trash
+adb shell am start -n cn.lanlan.sextant/.MainActivity \
+  --es trashadd "/sdcard/a.jpg|/sdcard/b.jpg"
+# 截图用：进来就选中前 3 项 / 直接弹某个对话框 / 预先塞好剪贴板
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard --ei select 3
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es demo rename
+#   demo 可选 rename / delete / zip / theme
+adb shell am start -n cn.lanlan.sextant/.MainActivity \
+  --es clip "/sdcard/a.jpg|/sdcard/b.jpg" --ez cut true
+# 打开方式：直接弹那个应用列表
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es openwith /sdcard/x.m4a
 adb logcat -s SextantSelfTest
 ```
 
 注意 `am start` 复用已在栈里的 Activity，读不到新 extra，**测之前先 force-stop**。
+带空格的路径不要在 `--es` 里直接写 —— adb 把参数拼成一条命令行，空格会被设备端
+shell 重新切分，路径就断了。要么换成不含空格的名字，要么整条命令外面再套一层单引号。
 
 ## 目录
 
 ```
 src/
   AndroidManifest.xml   权限、Activity、FileBridge 声明
-  MainActivity.java     界面、浏览、多选、菜单
+  MainActivity.java     界面、浏览、多选、菜单、复制粘贴、批量改名、打开方式
   InfoActivity.java     关于 / 使用说明 / 免责与许可
   NetActivity.java      网络存储配置列表
   NetBrowseActivity.java 网络存储浏览（下载 / 上传 / 改名 / 删除）
   ArchiveActivity.java  ZIP / RAR 查看与解压
-  EntryAdapter.java     ListView 适配器（行布局代码拼，无 XML）
+  TrashActivity.java    回收站（还原 / 彻底删 / 清空）
+  EntryAdapter.java     ListView 适配器（行布局代码拼，无 XML；图片走缩略图）
   Entry.java            列表项
   L.java                界面语言（L.t("中文","English")）
-  Ui.java               配色、dp、图标绘制（无图片资源）
-  FileOp.java           复制/移动/删除/重命名/唯一命名/mime
+  Ui.java               配色与主题、dp、图标绘制（无图片资源）
+  Ops.java              批量复制/移动/压缩，带字节进度与同名策略
+  Trash.java            回收站索引与搬运
+  Fav.java              收藏夹
+  FileOp.java           单个文件的复制/移动/删除/重命名/唯一命名/mime
   FileBridge.java       自写的最小 FileProvider（framework 没有）
   Remote.java           网络存储配置（协议、主机、端口、路径、账号）
   Store.java            四种协议共用的接口
@@ -201,11 +271,11 @@ tools/
 
 1. 给 SMB 补一次端到端实测（本机没有测试服务端）
 2. 带密码的 ZIP / RAR
-3. 批量重命名（正则、序号、替换）与按规则整理
-4. 复制 / 移动（带进度与冲突处理）
-5. 长按交给自家软件：夜车厢播放、墨吟阅读、卷帙整理、言札转写
-6. 重复文件查找、SHA256 校验
-7. 深色主题
+3. 回收站按删除前的目录分组，翻起来比一长条清楚
+4. 复制 / 移动的「移到这边」快捷入口：长按文件夹直接「粘贴进来」
+5. 重复文件查找、SHA256 校验
+6. 存储占用排行（哪个目录最占地方）
+7. 双栏 / 平板分屏，拖拽移动
 
 ---
 

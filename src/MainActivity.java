@@ -30,10 +30,12 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.PopupMenu;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -62,10 +64,12 @@ public class MainActivity extends Activity {
 
     private LinearLayout permBanner;
     private LinearLayout bottomBar;
+    private LinearLayout pasteBar;
+    private TextView pasteInfo;
     private LinearLayout normalGroup, searchGroup, crumbRow;
     private HorizontalScrollView crumbScroll;
     private EditText searchEdit;
-    private TextView tvTitle, tvCrumb, btnRename, btnProps, searchStatus;
+    private TextView tvTitle, tvCrumb, btnRename, searchStatus;
     private ImageView btnBack, btnSort;
     private ListView list;
     private TextView empty;
@@ -78,6 +82,13 @@ public class MainActivity extends Activity {
     private volatile int searchGen;
     /** 当前目录的项数，-1 表示还没数出来。 */
     private int lastCount = -1;
+
+    /**
+     * 剪贴板。放静态：切目录、切语言重建 Activity 之后还得在，
+     * 不然「复制了忘了粘」这件事就没法做。进程被系统杀掉就没了，这是可以接受的。
+     */
+    private static final ArrayList<String> clip = new ArrayList<String>();
+    private static boolean clipCut;
 
     private final Runnable searchTick = new Runnable() {
         public void run() { runSearch(lastQuery); }
@@ -93,15 +104,48 @@ public class MainActivity extends Activity {
         // input tap 会被拦，只能靠参数切换，截图也靠它
         String lg = getIntent() == null ? null : getIntent().getStringExtra("lang");
         if (lg != null) L.save(this, "en".equals(lg));
+        // 自测入口：--es theme dark|light|auto 直接定外观
+        String th = getIntent() == null ? null : getIntent().getStringExtra("theme");
+        if ("dark".equals(th)) Ui.setThemeMode(this, Ui.THEME_DARK);
+        else if ("light".equals(th)) Ui.setThemeMode(this, Ui.THEME_LIGHT);
+        else if ("auto".equals(th)) Ui.setThemeMode(this, Ui.THEME_AUTO);
+        Ui.applyTheme(this);   // 颜色要在建界面之前定下
         Ui.init(this);
+        // 深色下状态栏要白字，浅色才要深字
         if (Build.VERSION.SDK_INT >= 23) {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+            getWindow().getDecorView().setSystemUiVisibility(
+                    Ui.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         }
         buildUi();
         requestPerm();
         // 自测入口：--es dir /sdcard/Download/Samples 直接落到某个目录
         String d = getIntent() == null ? null : getIntent().getStringExtra("dir");
         if (d != null && new File(d).isDirectory()) open(new File(d));
+        // 截图入口：--ei select 3 进来就选中前 3 项，用来看多选底栏
+        final int selN = getIntent() == null ? 0 : getIntent().getIntExtra("select", 0);
+        if (selN > 0) {
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    if (items.isEmpty()) return;
+                    enterSelect();
+                    for (int i = 0; i < Math.min(selN, items.size()); i++) sel.add(items.get(i).path());
+                    adapter.setSelection(sel, true);
+                    updateSelectHeader();
+                }
+            }, 900);
+        }
+        // 自测入口：--ez ztest true 跑一遍复制/移动/回收站/压缩
+        if (getIntent() != null && getIntent().getBooleanExtra("ztest", false)) selfTest();
+        // 截图入口：--es trashadd "路径1|路径2" 直接塞进回收站，方便看那页
+        String ta = getIntent() == null ? null : getIntent().getStringExtra("trashadd");
+        if (ta != null) {
+            ArrayList<String> ps = new ArrayList<String>();
+            for (String s : ta.split("\\|")) if (s.length() > 0) ps.add(s);
+            final int tn = Trash.moveIn(ps);
+            ui.postDelayed(new Runnable() {
+                public void run() { toast(L.t("回收站测试：移入 " + tn + " 项", "trash test: " + tn)); }
+            }, 600);
+        }
         // 演示/截图入口：--es search 关键词 直接落到搜索态（MIUI 拦 input tap，敲不进字）
         String q = getIntent() == null ? null : getIntent().getStringExtra("search");
         if (q != null && q.length() > 0 && cur != null) {
@@ -128,11 +172,63 @@ public class MainActivity extends Activity {
                     getIntent() == null ? null : getIntent().getStringExtra("path"));
             a.putExtra("selftest", getIntent() != null && getIntent().getBooleanExtra("selftest", false));
             startActivity(a);
+        } else if ("trash".equals(p)) {
+            openTrash();
         } else if (p != null) {
             Intent i = new Intent(this, InfoActivity.class);
             i.putExtra(InfoActivity.PAGE, p);
             i.putExtra("check", getIntent().getBooleanExtra("check", false));
             startActivity(i);
+        }
+        // 截图入口：--es clip "路径1|路径2" 预先塞好剪贴板，看底下那条
+        String cp = getIntent() == null ? null : getIntent().getStringExtra("clip");
+        if (cp != null) {
+            for (String s : cp.split("\\|")) if (s.length() > 0) clip.add(s);
+            clipCut = getIntent().getBooleanExtra("cut", false);
+            refreshPasteBar();
+        }
+        // 截图入口：--es openwith /sdcard/x.jpg 直接弹「用其他应用打开」
+        final String ow = getIntent() == null ? null : getIntent().getStringExtra("openwith");
+        if (ow != null) {
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    File f = new File(ow);
+                    if (!f.isFile()) return;
+                    sel.clear();
+                    sel.add(ow);
+                    doOpenWith();
+                }
+            }, 900);
+        }
+        // 截图入口：--es demo rename|delete|zip|theme 直接弹出对应的对话框
+        final String dm = getIntent() == null ? null : getIntent().getStringExtra("demo");
+        if (dm != null) {
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    if (items.isEmpty()) return;
+                    if ("rename".equals(dm)) {
+                        enterSelect();
+                        for (int i = 0; i < Math.min(3, items.size()); i++) sel.add(items.get(i).path());
+                        adapter.setSelection(sel, true);
+                        updateSelectHeader();
+                        doBatchRename();
+                    } else if ("delete".equals(dm)) {
+                        enterSelect();
+                        sel.add(items.get(0).path());
+                        adapter.setSelection(sel, true);
+                        updateSelectHeader();
+                        doDelete();
+                    } else if ("zip".equals(dm)) {
+                        enterSelect();
+                        for (int i = 0; i < Math.min(2, items.size()); i++) sel.add(items.get(i).path());
+                        adapter.setSelection(sel, true);
+                        updateSelectHeader();
+                        doZip();
+                    } else if ("theme".equals(dm)) {
+                        doTheme();
+                    }
+                }
+            }, 900);
         }
     }
 
@@ -232,6 +328,10 @@ public class MainActivity extends Activity {
         bottomBar = makeBottomBar();
         root.addView(bottomBar);
         bottomBar.setVisibility(View.GONE);
+
+        pasteBar = makePasteBar();
+        root.addView(pasteBar);
+        refreshPasteBar();
 
         setContentView(root);
 
@@ -401,26 +501,21 @@ public class MainActivity extends Activity {
     /** 切语言：记住选择，然后带着当前目录重开一次，看起来像原地换了一身字。 */
     private void switchLang() {
         L.save(this, !L.en);
-        Intent i = new Intent(this, MainActivity.class);
-        if (cur != null) i.putExtra("dir", cur.getAbsolutePath());
-        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-        finish();
-        startActivity(i);
-        overridePendingTransition(0, 0);
+        restart();
     }
 
     private LinearLayout makePermBanner() {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.HORIZONTAL);
         b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setBackgroundColor(0xFFFFF7E6);
+        b.setBackgroundColor(Ui.WARN_BG);
         b.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12));
         b.setVisibility(View.GONE);
 
         TextView t = new TextView(this);
         t.setText(L.t("需要「所有文件访问权限」才能看到文件", "'All files access' is needed to show your files"));
         t.setTextSize(13f);
-        t.setTextColor(0xFF8A6D3B);
+        t.setTextColor(Ui.WARN_INK);
         t.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
         b.addView(t);
 
@@ -449,23 +544,88 @@ public class MainActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setPadding(0, 0, 0, Ui.dp(this, 6));
 
+        // 六个等分。复制和移动是这一版新加的两个，放最左，最顺手的位置
+        bar.addView(barBtn(L.t("复制", "Copy"), Ui.INK, new View.OnClickListener() {
+            public void onClick(View v) { doClip(false); }
+        }));
+        bar.addView(barBtn(L.t("移动", "Move"), Ui.INK, new View.OnClickListener() {
+            public void onClick(View v) { doClip(true); }
+        }));
         btnRename = barBtn(L.t("重命名", "Rename"), Ui.INK, new View.OnClickListener() {
             public void onClick(View v) { doRename(); }
         });
         bar.addView(btnRename);
-        btnProps = barBtn(L.t("属性", "Info"), Ui.INK, new View.OnClickListener() {
-            public void onClick(View v) { doProps(); }
-        });
-        bar.addView(btnProps);
         bar.addView(barBtn(L.t("分享", "Share"), Ui.INK, new View.OnClickListener() {
             public void onClick(View v) { doShare(); }
         }));
-        bar.addView(barBtn(L.t("删除", "Delete"), 0xFFD9534F, new View.OnClickListener() {
+        bar.addView(barBtn(L.t("删除", "Delete"), Ui.DANGER, new View.OnClickListener() {
             public void onClick(View v) { doDelete(); }
+        }));
+        bar.addView(barBtn(L.t("更多", "More"), Ui.SUB, new View.OnClickListener() {
+            public void onClick(View v) { showMore(v); }
         }));
 
         wrap.addView(bar);
         return wrap;
+    }
+
+    /**
+     * 剪贴板条。复制/剪切之后从底下浮出来，在任何目录都看得见，
+     * 比藏进菜单里强 —— 不然复制完了不知道该去哪按粘贴。
+     */
+    private LinearLayout makePasteBar() {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setBackgroundColor(Ui.ACCENT_BG);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
+
+        pasteInfo = new TextView(this);
+        pasteInfo.setTextSize(13f);
+        pasteInfo.setTextColor(Ui.ACCENT);
+        pasteInfo.setSingleLine(true);
+        pasteInfo.setEllipsize(TextUtils.TruncateAt.END);
+        pasteInfo.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
+        bar.addView(pasteInfo);
+
+        TextView go = new TextView(this);
+        go.setText(L.t("粘贴到此处", "Paste here"));
+        go.setTextSize(13f);
+        go.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        go.setTextColor(Ui.ACCENT);
+        go.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        go.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { doPaste(); }
+        });
+        bar.addView(go);
+
+        TextView x = new TextView(this);
+        x.setText("×");
+        x.setTextSize(18f);
+        x.setTextColor(Ui.SUB);
+        x.setPadding(Ui.dp(this, 10), Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 8));
+        x.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { clip.clear(); refreshPasteBar(); }
+        });
+        bar.addView(x);
+
+        wrap.addView(bar);
+        return wrap;
+    }
+
+    private void refreshPasteBar() {
+        if (pasteBar == null) return;
+        if (clip.isEmpty() || selecting) {
+            pasteBar.setVisibility(View.GONE);
+            return;
+        }
+        pasteBar.setVisibility(View.VISIBLE);
+        pasteInfo.setText(clipCut
+                ? L.t("待移动 " + clip.size() + " 项", "Moving " + clip.size() + " items")
+                : L.t("已复制 " + clip.size() + " 项", "Copied " + clip.size() + " items"));
     }
 
     private View hairline() {
@@ -799,6 +959,7 @@ public class MainActivity extends Activity {
         selecting = true;
         bottomBar.setVisibility(View.VISIBLE);
         btnSort.setVisibility(View.GONE);
+        refreshPasteBar();
     }
 
     private void exitSelect() {
@@ -808,6 +969,7 @@ public class MainActivity extends Activity {
         if (btnSort != null) btnSort.setVisibility(View.VISIBLE);
         if (adapter != null) adapter.setSelection(sel, false);
         if (cur != null) updateHeader();
+        refreshPasteBar();
     }
 
     private void toggle(Entry e) {
@@ -840,8 +1002,145 @@ public class MainActivity extends Activity {
         boolean one = sel.size() == 1;
         btnRename.setEnabled(one);
         btnRename.setAlpha(one ? 1f : 0.35f);
-        btnProps.setEnabled(one);
-        btnProps.setAlpha(one ? 1f : 0.35f);
+    }
+
+    // ---------------------------------------------------------------- 复制 / 移动
+
+    private void doClip(boolean cut) {
+        if (sel.isEmpty()) return;
+        clip.clear();
+        clip.addAll(sel);
+        clipCut = cut;
+        exitSelect();
+        refreshPasteBar();
+        toast(cut ? L.t("已剪下 " + clip.size() + " 项", "Cut " + clip.size() + " items")
+                : L.t("已复制 " + clip.size() + " 项", "Copied " + clip.size() + " items"));
+    }
+
+    private void doPaste() {
+        if (cur == null || clip.isEmpty()) return;
+        final ArrayList<File> srcs = new ArrayList<File>();
+        for (String p : clip) {
+            File f = new File(p);
+            if (f.exists()) srcs.add(f);
+        }
+        if (srcs.isEmpty()) {
+            clip.clear();
+            refreshPasteBar();
+            toast(L.t("原来的东西已经不在了", "The originals are gone"));
+            return;
+        }
+        if (Ops.destInsideSources(srcs, cur)) {
+            toast(L.t("不能把文件夹放进它自己里面", "Can't put a folder inside itself"));
+            return;
+        }
+        final boolean cut = clipCut;
+        ArrayList<File> cf = Ops.conflicts(srcs, cur);
+        if (cf.isEmpty()) runPaste(srcs, cut, Ops.KEEP_BOTH);
+        else askConflict(cf.size(), srcs, cut);
+    }
+
+    /** 同名时不替用户做主：三选一，选完再动手。 */
+    private void askConflict(int n, final ArrayList<File> srcs, final boolean cut) {
+        Ui.dlg(this)
+                .setTitle(L.t("有 " + n + " 项重名", n + " items already exist"))
+                .setItems(new String[]{
+                        L.t("两份都留，新的自动改名", "Keep both, rename the new ones"),
+                        L.t("覆盖原来的", "Replace the existing ones"),
+                        L.t("跳过重名的那几项", "Skip those items")},
+                        new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int w) {
+                                runPaste(srcs, cut, w == 0 ? Ops.KEEP_BOTH
+                                        : (w == 1 ? Ops.OVERWRITE : Ops.SKIP));
+                            }
+                        })
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .show();
+    }
+
+    private void runPaste(final ArrayList<File> srcs, final boolean cut, final int mode) {
+        final File dest = cur;
+        final boolean[] stop = {false};
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 20);
+        box.setPadding(p, Ui.dp(this, 14), p, Ui.dp(this, 6));
+
+        final TextView msg = new TextView(this);
+        msg.setTextSize(13f);
+        msg.setTextColor(Ui.SUB);
+        msg.setSingleLine(true);
+        msg.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        msg.setText(L.t("准备中…", "Preparing…"));
+        box.addView(msg);
+
+        final ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        pb.setMax(1000);
+        pb.setProgress(0);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(MP, WC);
+        plp.topMargin = Ui.dp(this, 10);
+        pb.setLayoutParams(plp);
+        box.addView(pb);
+
+        final AlertDialog dlg = Ui.dlg(this)
+                .setTitle(cut ? L.t("移动中", "Moving") : L.t("复制中", "Copying"))
+                .setView(box)
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .create();
+        dlg.setCancelable(false);
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            public void onShow(DialogInterface d) {
+                dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(
+                        new View.OnClickListener() {
+                            public void onClick(View v) {
+                                stop[0] = true;
+                                msg.setText(L.t("正在收尾…", "Finishing…"));
+                            }
+                        });
+            }
+        });
+        dlg.show();
+
+        new Thread(new Runnable() {
+            public void run() {
+                final int[] r = Ops.run(srcs, dest, cut, mode, new Ops.Cb() {
+                    public boolean tick(String name, long done, long total) {
+                        if (stop[0]) return false;
+                        final int pct = (int) (done * 1000 / Math.max(1, total));
+                        ui.post(new Runnable() {
+                            public void run() {
+                                pb.setProgress(pct);
+                                msg.setText(name);
+                            }
+                        });
+                        return true;
+                    }
+                });
+                ui.post(new Runnable() {
+                    public void run() {
+                        try { dlg.dismiss(); } catch (Throwable t) {}
+                        if (cut) {
+                            clip.clear();
+                            clipCut = false;
+                            refreshPasteBar();
+                        }
+                        // 用户中途换了目录，就别拿旧结果去刷新的列表
+                        boolean same = cur != null && cur.equals(dest);
+                        String t;
+                        if (stop[0]) t = L.t("已取消，完成 " + r[0] + " 项", "Cancelled after " + r[0]);
+                        else if (r[2] > 0) t = L.t("完成 " + r[0] + " 项，" + r[2] + " 项失败",
+                                r[0] + " done, " + r[2] + " failed");
+                        else if (r[1] > 0) t = L.t("完成 " + r[0] + " 项，跳过 " + r[1] + " 项",
+                                r[0] + " done, " + r[1] + " skipped");
+                        else t = L.t("完成 " + r[0] + " 项", r[0] + " done");
+                        toast(t);
+                        if (same) reload();
+                        else updateHeader();
+                    }
+                });
+            }
+        }).start();
     }
 
     // ---------------------------------------------------------------- 操作
@@ -866,23 +1165,64 @@ public class MainActivity extends Activity {
     private void doDelete() {
         if (sel.isEmpty()) return;
         final ArrayList<String> paths = new ArrayList<String>(sel);
-        final AlertDialog dlg = new AlertDialog.Builder(this)
+        final AlertDialog dlg = Ui.dlg(this)
                 .setTitle(L.t("删除 " + paths.size() + " 项", "Delete " + paths.size() + " items"))
-                .setMessage(L.t("删掉就找不回来了。", "Deleted files can't be recovered."))
+                .setMessage(L.t("会先放进回收站，" + Trash.KEEP_DAYS + " 天之内都能还原。要一次删干净，"
+                                + "去「更多 → 彻底删除」。",
+                        "Moved to the recycle bin — restorable for " + Trash.KEEP_DAYS + " days. "
+                                + "For a permanent delete use More → Delete forever."))
                 .setPositiveButton(L.t("删除", "Delete"), new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int w) { runDelete(paths); }
+                    public void onClick(DialogInterface d, int w) { runTrash(paths); }
                 })
                 .setNegativeButton(L.t("取消", "Cancel"), null)
                 .create();
         dlg.setOnShowListener(new DialogInterface.OnShowListener() {
             public void onShow(DialogInterface d) {
-                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xFFD9534F);
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Ui.DANGER);
             }
         });
         dlg.show();
     }
 
-    private void runDelete(final ArrayList<String> paths) {
+    /** 不经过回收站，直接抹掉。这是唯一一处真的删，所以确认话要说重一点。 */
+    private void doDeleteForever() {
+        if (sel.isEmpty()) return;
+        final ArrayList<String> paths = new ArrayList<String>(sel);
+        final AlertDialog d = Ui.dlg(this)
+                .setTitle(L.t("彻底删除 " + paths.size() + " 项", "Delete " + paths.size() + " forever"))
+                .setMessage(L.t("不进回收站，删掉就找不回来了。", "Skips the recycle bin. Gone for good."))
+                .setPositiveButton(L.t("彻底删除", "Delete forever"), new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dlg, int w) { runDeleteNow(paths); }
+                })
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .create();
+        d.setOnShowListener(new DialogInterface.OnShowListener() {
+            public void onShow(DialogInterface x) {
+                d.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Ui.DANGER);
+            }
+        });
+        d.show();
+    }
+
+    /** 常规删除：搬进回收站，能还原。 */
+    private void runTrash(final ArrayList<String> paths) {
+        toast(L.t("正在移入回收站…", "Moving to recycle bin…"));
+        new Thread(new Runnable() {
+            public void run() {
+                final int n = Trash.moveIn(paths);
+                ui.post(new Runnable() {
+                    public void run() {
+                        toast(L.t("已移入回收站 " + n + " 项", "Moved " + n + " to recycle bin"));
+                        exitSelect();
+                        reload();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** 用户明确要彻底删：不问第二遍，走了就不再回来。 */
+    private void runDeleteNow(final ArrayList<String> paths) {
         toast(L.t("正在删除…", "Deleting…"));
         new Thread(new Runnable() {
             public void run() {
@@ -961,7 +1301,7 @@ public class MainActivity extends Activity {
         box.addView(propLine(L.t("权限", "Permissions"), (f.canRead() ? L.t("可读", "readable") : L.t("不可读", "not readable"))
                 + " · " + (f.canWrite() ? L.t("可写", "writable") : L.t("不可写", "not writable"))));
 
-        new AlertDialog.Builder(this)
+        Ui.dlg(this)
                 .setTitle(L.t("属性", "Info"))
                 .setView(box)
                 .setPositiveButton(L.t("好", "OK"), null)
@@ -1013,6 +1353,436 @@ public class MainActivity extends Activity {
         PRow(android.content.Context c) { super(c); }
     }
 
+    // ---------------------------------------------------------------- 外观 / 收藏 / 回收站
+
+    private void doTheme() {
+        final String[] names = {Ui.themeName(Ui.THEME_AUTO),
+                Ui.themeName(Ui.THEME_LIGHT), Ui.themeName(Ui.THEME_DARK)};
+        Ui.dlg(this)
+                .setTitle(L.t("外观", "Theme"))
+                .setSingleChoiceItems(names, Ui.themeMode, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        d.dismiss();
+                        if (w == Ui.themeMode) return;
+                        Ui.setThemeMode(MainActivity.this, w);
+                        restart();
+                    }
+                })
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .show();
+    }
+
+    /** 带当前目录重开一次界面。切语言、切主题都走这条路。 */
+    private void restart() {
+        Intent i = new Intent(this, MainActivity.class);
+        if (cur != null) i.putExtra("dir", cur.getAbsolutePath());
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        finish();
+        startActivity(i);
+        overridePendingTransition(0, 0);
+    }
+
+    private void doFavToggle() {
+        if (cur == null) return;
+        boolean on = Fav.toggle(this, cur.getAbsolutePath());
+        toast(on ? L.t("已收藏这个文件夹", "Added to favorites")
+                : L.t("已取消收藏", "Removed from favorites"));
+    }
+
+    private void doFavList() {
+        final ArrayList<String> fs = Fav.load(this);
+        if (fs.isEmpty()) {
+            toast(L.t("还没收藏过文件夹。进一个目录，菜单里选「收藏这个文件夹」。",
+                    "No favorites yet. Open a folder and pick 'Favorite this folder'."));
+            return;
+        }
+        final String[] rows = new String[fs.size()];
+        for (int i = 0; i < fs.size(); i++) {
+            String p = fs.get(i);
+            String root = Environment.getExternalStorageDirectory().getAbsolutePath();
+            String show = p.startsWith(root)
+                    ? L.t("内部存储", "Internal storage") + p.substring(root.length())
+                    : p;
+            rows[i] = "★  " + show;
+        }
+        AlertDialog d = Ui.dlg(this)
+                .setTitle(L.t("收藏夹", "Favorites"))
+                .setItems(rows, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dd, int w) {
+                        File f = new File(fs.get(w));
+                        if (f.isDirectory()) open(f);
+                        else {
+                            toast(L.t("这个文件夹不在了", "That folder is gone"));
+                            Fav.remove(MainActivity.this, fs.get(w));
+                        }
+                    }
+                })
+                .setPositiveButton(L.t("删除某项", "Remove one"), new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dd, int w) { removeFav(fs); }
+                })
+                .setNegativeButton(L.t("关闭", "Close"), null)
+                .create();
+        d.show();
+    }
+
+    private void removeFav(final ArrayList<String> fs) {
+        final String[] rows = new String[fs.size()];
+        for (int i = 0; i < fs.size(); i++) rows[i] = fs.get(i);
+        Ui.dlg(this)
+                .setTitle(L.t("删掉哪一项", "Remove which one"))
+                .setItems(rows, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        Fav.remove(MainActivity.this, fs.get(w));
+                        toast(L.t("已移出收藏夹", "Removed"));
+                    }
+                })
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .show();
+    }
+
+    private void openTrash() {
+        startActivity(new Intent(this, TrashActivity.class));
+    }
+
+    // ---------------------------------------------------------------- 批量改名 / 压缩 / 打开方式
+
+    /** 规则里可用的三个占位符：{name} 原名、{n} 序号、{ext} 扩展名。 */
+    private String expand(String pattern, String name, int idx) {
+        String base = name, ext = "";
+        int i = name.lastIndexOf('.');
+        if (i > 0) {
+            base = name.substring(0, i);
+            ext = name.substring(i);
+        }
+        return pattern.replace("{name}", base)
+                .replace("{n}", String.valueOf(idx))
+                .replace("{ext}", ext);
+    }
+
+    private String cleanName(String s) {
+        return s.replace('/', '_').replace('\\', '_').replace(':', '_')
+                .replace('*', '_').replace('?', '_').replace('"', '_')
+                .replace('<', '_').replace('>', '_').replace('|', '_').trim();
+    }
+
+    private void doBatchRename() {
+        if (sel.isEmpty()) return;
+        final ArrayList<File> list = new ArrayList<File>();
+        for (String p : sel) list.add(new File(p));
+        // 按名字排，序号才不会因为选择顺序不同而乱跳
+        Collections.sort(list, new Comparator<File>() {
+            public int compare(File a, File b) {
+                return a.getName().compareToIgnoreCase(b.getName());
+            }
+        });
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 20);
+        box.setPadding(p, Ui.dp(this, 6), p, 0);
+
+        final EditText et = new EditText(this);
+        et.setSingleLine(true);
+        et.setText("{name}{ext}");
+        et.setTextSize(16f);
+        et.setTextColor(Ui.INK);
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(Ui.FIELD);
+        gd.setCornerRadius(Ui.dp(this, 9));
+        et.setBackground(gd);
+        int eh = Ui.dp(this, 11), ev = Ui.dp(this, 9);
+        et.setPadding(eh, ev, eh, ev);
+        box.addView(et, new LinearLayout.LayoutParams(MP, WC));
+
+        TextView hint = new TextView(this);
+        hint.setTextSize(12f);
+        hint.setTextColor(Ui.DIM);
+        hint.setPadding(0, Ui.dp(this, 8), 0, 0);
+        hint.setText(L.t("{name} 原名，{n} 序号，{ext} 扩展名。规则里不写 {ext} 就等于把扩展名去掉。例如 旅行_{n}{ext}",
+                "{name} original, {n} number, {ext} extension. Leave {ext} out and the extension goes too. e.g. Trip_{n}{ext}"));
+        box.addView(hint);
+
+        final TextView prev = new TextView(this);
+        prev.setTextSize(12f);
+        prev.setTextColor(Ui.SUB);
+        prev.setPadding(0, Ui.dp(this, 10), 0, 0);
+        box.addView(prev);
+
+        final Runnable upd = new Runnable() {
+            public void run() {
+                String pat = et.getText().toString();
+                if (pat.trim().length() == 0) pat = "{name}{ext}";
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < Math.min(3, list.size()); i++) {
+                    if (i > 0) sb.append('\n');
+                    sb.append("· ").append(expand(pat, list.get(i).getName(), i + 1));
+                }
+                if (list.size() > 3) {
+                    sb.append('\n').append(L.t("… 共 " + list.size() + " 项", "… " + list.size() + " in total"));
+                }
+                prev.setText(sb.toString());
+            }
+        };
+        et.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(Editable s) { upd.run(); }
+        });
+        upd.run();
+
+        Ui.dlg(this)
+                .setTitle(L.t("重命名 " + list.size() + " 项", "Rename " + list.size() + " items"))
+                .setView(box)
+                .setPositiveButton(L.t("改名", "Rename"), new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        runBatchRename(list, et.getText().toString());
+                    }
+                })
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .show();
+    }
+
+    private void runBatchRename(final ArrayList<File> list, String pattern) {
+        final String pat = pattern.trim().length() == 0 ? "{name}{ext}" : pattern.trim();
+        toast(L.t("正在改名…", "Renaming…"));
+        new Thread(new Runnable() {
+            public void run() {
+                int ok = 0, same = 0, bad = 0;
+                for (int i = 0; i < list.size(); i++) {
+                    File f = list.get(i);
+                    if (!f.exists()) { bad++; continue; }
+                    String nn = cleanName(expand(pat, f.getName(), i + 1));
+                    if (nn.length() == 0) { bad++; continue; }
+                    if (nn.equals(f.getName())) { same++; continue; }
+                    File dst = new File(f.getParentFile(), nn);
+                    if (dst.exists()) dst = FileOp.uniq(f.getParentFile(), nn);
+                    if (f.renameTo(dst)) ok++; else bad++;
+                }
+                final int a = ok, b = bad;
+                ui.post(new Runnable() {
+                    public void run() {
+                        String t = L.t("改好 " + a + " 项", "Renamed " + a);
+                        if (b > 0) t += L.t("，" + b + " 项没改成", ", " + b + " failed");
+                        toast(t);
+                        exitSelect();
+                        reload();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void doZip() {
+        if (sel.isEmpty() || cur == null) return;
+        String def;
+        if (sel.size() == 1) {
+            def = new File(sel.iterator().next()).getName() + ".zip";
+        } else {
+            def = (cur.getName().length() > 0 ? cur.getName() : "archive") + ".zip";
+        }
+        prompt(L.t("压缩成 ZIP", "Compress to ZIP"), def, 1, new Once() {
+            public void on(String v) {
+                String name = v.trim();
+                if (name.length() == 0) return;
+                if (!name.toLowerCase(Locale.US).endsWith(".zip")) name = name + ".zip";
+                File out = new File(cur, name);
+                if (out.exists()) {
+                    toast(L.t("已经有这个名字了", "That name is already taken"));
+                    return;
+                }
+                runZip(out);
+            }
+        });
+    }
+
+    private void runZip(final File out) {
+        final ArrayList<File> srcs = new ArrayList<File>();
+        for (String p : sel) srcs.add(new File(p));
+        final boolean[] stop = {false};
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 20);
+        box.setPadding(p, Ui.dp(this, 14), p, Ui.dp(this, 6));
+        final TextView msg = new TextView(this);
+        msg.setTextSize(13f);
+        msg.setTextColor(Ui.SUB);
+        msg.setSingleLine(true);
+        msg.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        msg.setText(L.t("准备中…", "Preparing…"));
+        box.addView(msg);
+        final ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        pb.setMax(1000);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(MP, WC);
+        plp.topMargin = Ui.dp(this, 10);
+        box.addView(pb, plp);
+
+        final AlertDialog dlg = Ui.dlg(this)
+                .setTitle(L.t("压缩中", "Compressing"))
+                .setView(box)
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .create();
+        dlg.setCancelable(false);
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            public void onShow(DialogInterface d) {
+                dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(
+                        new View.OnClickListener() {
+                            public void onClick(View v) { stop[0] = true; }
+                        });
+            }
+        });
+        dlg.show();
+
+        new Thread(new Runnable() {
+            public void run() {
+                final int n = Ops.zip(srcs, out, new Ops.Cb() {
+                    public boolean tick(String name, long done, long total) {
+                        if (stop[0]) return false;
+                        final int pct = (int) (done * 1000 / Math.max(1, total));
+                        ui.post(new Runnable() {
+                            public void run() {
+                                pb.setProgress(pct);
+                                msg.setText(name);
+                            }
+                        });
+                        return true;
+                    }
+                });
+                ui.post(new Runnable() {
+                    public void run() {
+                        try { dlg.dismiss(); } catch (Throwable t) {}
+                        if (n < 0) {
+                            toast(L.t("压缩没做完，文件已经删掉了", "Compression didn't finish, file removed"));
+                            if (out.exists()) out.delete();
+                        } else {
+                            toast(L.t("已压好 " + out.getName() + "，" + Ui.size(out.length()),
+                                    "Saved " + out.getName() + ", " + Ui.size(out.length())));
+                        }
+                        exitSelect();
+                        reload();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** 自家软件的包名前缀，判断时用。 */
+    private boolean isMine(String pkg) {
+        return pkg.endsWith(".sextant") || pkg.startsWith("com.lanlan.") || pkg.startsWith("cn.lanlan.");
+    }
+
+    /**
+     * 「用其他应用打开」。系统默认的打开方式是个隐式 chooser，看不出谁是谁；
+     * 这里把能处理这个文件的应用列出来，自家的排最前 —— 长按一个 m4a 就能直接送进夜车厢。
+     */
+    private void doOpenWith() {
+        if (sel.size() != 1) return;
+        final File f = new File(sel.iterator().next());
+        if (f.isDirectory()) {
+            toast(L.t("文件夹没有「打开方式」", "Folders have no 'Open with'"));
+            return;
+        }
+        final Intent base = new Intent(Intent.ACTION_VIEW);
+        base.setDataAndType(FileBridge.uriFor(f), FileOp.mime(Ui.extOf(f.getName())));
+        base.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+        java.util.List<android.content.pm.ResolveInfo> all =
+                getPackageManager().queryIntentActivities(base, 0);
+        if (all == null || all.isEmpty()) {
+            toast(L.t("没有应用能打开这种文件", "No app can open this file"));
+            return;
+        }
+        final ArrayList<android.content.pm.ResolveInfo> rows =
+                new ArrayList<android.content.pm.ResolveInfo>(all);
+        final PackageManager pm = getPackageManager();
+        Collections.sort(rows, new Comparator<android.content.pm.ResolveInfo>() {
+            public int compare(android.content.pm.ResolveInfo a, android.content.pm.ResolveInfo b) {
+                boolean x = isMine(a.activityInfo.packageName);
+                boolean y = isMine(b.activityInfo.packageName);
+                if (x != y) return x ? -1 : 1;
+                return a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString());
+            }
+        });
+
+        AppAdapter ad = new AppAdapter(rows, pm);
+        Ui.dlg(this)
+                .setTitle(L.t("用其他应用打开", "Open with"))
+                .setAdapter(ad, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        android.content.pm.ResolveInfo ri = rows.get(w);
+                        Intent i = new Intent(Intent.ACTION_VIEW);
+                        i.setDataAndType(FileBridge.uriFor(f), FileOp.mime(Ui.extOf(f.getName())));
+                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        i.setClassName(ri.activityInfo.packageName, ri.activityInfo.name);
+                        try {
+                            startActivity(i);
+                        } catch (Throwable t) {
+                            toast(L.t("这个应用没能打开它", "That app couldn't open it"));
+                        }
+                    }
+                })
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .show();
+    }
+
+    /** 「打开方式」那一列：图标 + 应用名，自家的加一个小标记。 */
+    private class AppAdapter extends android.widget.BaseAdapter {
+        private final ArrayList<android.content.pm.ResolveInfo> data;
+        private final PackageManager pm;
+
+        AppAdapter(ArrayList<android.content.pm.ResolveInfo> d, PackageManager p) {
+            data = d;
+            pm = p;
+        }
+
+        public int getCount() { return data.size(); }
+        public Object getItem(int i) { return data.get(i); }
+        public long getItemId(int i) { return i; }
+
+        public View getView(int pos, View reuse, ViewGroup parent) {
+            LinearLayout row;
+            ImageView ic;
+            TextView tv;
+            if (reuse == null) {
+                row = new LinearLayout(MainActivity.this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                int ph = Ui.dp(MainActivity.this, 20), pv = Ui.dp(MainActivity.this, 10);
+                row.setPadding(ph, pv, ph, pv);
+
+                ic = new ImageView(MainActivity.this);
+                int sz = Ui.dp(MainActivity.this, 28);
+                ic.setLayoutParams(new LinearLayout.LayoutParams(sz, sz));
+                row.addView(ic);
+
+                tv = new TextView(MainActivity.this);
+                tv.setTextSize(15f);
+                tv.setTextColor(Ui.INK);
+                LinearLayout.LayoutParams lp =
+                        new LinearLayout.LayoutParams(0, WC, 1f);
+                lp.leftMargin = Ui.dp(MainActivity.this, 14);
+                tv.setLayoutParams(lp);
+                row.addView(tv);
+
+                row.setTag(new View[]{ic, tv});
+            } else {
+                row = (LinearLayout) reuse;
+                View[] v = (View[]) row.getTag();
+                ic = (ImageView) v[0];
+                tv = (TextView) v[1];
+            }
+            android.content.pm.ResolveInfo ri = data.get(pos);
+            try {
+                ic.setImageDrawable(ri.loadIcon(pm));
+            } catch (Throwable t) {
+                ic.setImageBitmap(Ui.icon(MainActivity.this, "x.bin", false));
+            }
+            String label = ri.loadLabel(pm).toString();
+            tv.setText(isMine(ri.activityInfo.packageName) ? label + "  ·" : label);
+            return row;
+        }
+    }
+
     // ---------------------------------------------------------------- 菜单
 
     private void showSort(View anchor) {
@@ -1037,14 +1807,28 @@ public class MainActivity extends Activity {
         android.view.Menu m = pm.getMenu();
         if (selecting) {
             m.add(0, 100, 0, L.t("全选", "Select all"));
+            m.add(0, 17, 1, L.t("属性", "Info"));
+            m.add(0, 18, 2, L.t("批量重命名", "Batch rename"));
+            m.add(0, 19, 3, L.t("压缩成 ZIP", "Compress to ZIP"));
+            m.add(0, 20, 4, L.t("用其他应用打开", "Open with"));
+            m.add(0, 21, 5, L.t("彻底删除", "Delete forever"));
         } else {
+            int tn = Trash.count();
             m.add(0, 12, 0, L.t("网络存储", "Network storage"));
-            m.add(0, 1, 1, L.t("新建文件夹", "New folder"));
-            m.add(0, 7, 2, L.t("刷新", "Refresh"));
-            m.add(0, 9, 3, L.t("显示隐藏文件", "Show hidden files")).setCheckable(true).setChecked(showHidden);
-            m.add(0, 10, 4, L.t("使用说明", "Help"));
-            m.add(0, 11, 5, L.t("免责与许可", "Terms & license"));
-            m.add(0, 8, 6, L.t("关于", "About"));
+            m.add(0, 14, 1, L.t("收藏夹", "Favorites"));
+            m.add(0, 15, 2, L.t("回收站", "Recycle bin") + (tn > 0 ? " (" + tn + ")" : ""));
+            m.add(0, 1, 3, L.t("新建文件夹", "New folder"));
+            m.add(0, 7, 4, L.t("刷新", "Refresh"));
+            m.add(0, 9, 5, L.t("显示隐藏文件", "Show hidden files")).setCheckable(true).setChecked(showHidden);
+            if (cur != null) {
+                m.add(0, 16, 6, Fav.has(this, cur.getAbsolutePath())
+                        ? L.t("取消收藏这个文件夹", "Unfavorite this folder")
+                        : L.t("收藏这个文件夹", "Favorite this folder"));
+            }
+            m.add(0, 13, 7, L.t("外观：", "Theme: ") + Ui.themeName(Ui.themeMode));
+            m.add(0, 10, 8, L.t("使用说明", "Help"));
+            m.add(0, 11, 9, L.t("免责与许可", "Terms & license"));
+            m.add(0, 8, 10, L.t("关于", "About"));
         }
         pm.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             public boolean onMenuItemClick(android.view.MenuItem it) {
@@ -1069,6 +1853,15 @@ public class MainActivity extends Activity {
             case 10: info(InfoActivity.HELP); break;
             case 11: info(InfoActivity.LEGAL); break;
             case 12: startActivity(new Intent(this, NetActivity.class)); break;
+            case 13: doTheme(); break;
+            case 14: doFavList(); break;
+            case 15: openTrash(); break;
+            case 16: doFavToggle(); break;
+            case 17: doProps(); break;
+            case 18: doBatchRename(); break;
+            case 19: doZip(); break;
+            case 20: doOpenWith(); break;
+            case 21: doDeleteForever(); break;
             case 100: selectAll(); break;
             default: break;
         }
@@ -1087,6 +1880,129 @@ public class MainActivity extends Activity {
         startActivity(i);
     }
 
+    // ---------------------------------------------------------------- 自测
+
+    /**
+     * --ez ztest true 跑一遍新加的那几样：复制、移动、同名冲突、回收站收进与还原、
+     * 压缩、批量改名的规则展开。结果只写 logcat，不碰界面。
+     * 因为 MIUI 不给 adb 点屏，点了会抛 INJECT_EVENTS，只能让程序自己动。
+     */
+    private void selfTest() {
+        new Thread(new Runnable() {
+            public void run() {
+                StringBuilder sb = new StringBuilder();
+                int bad = 0;
+                File base = new File(Environment.getExternalStorageDirectory(), "Download/_st");
+                try {
+                    FileOp.delete(base);
+                    base.mkdirs();
+                    File a = new File(base, "src");
+                    File b = new File(base, "dst");
+                    File c = new File(base, "dst2");
+                    b.mkdirs();
+                    c.mkdirs();
+                    new File(a, "sub").mkdirs();
+                    write(a, "one.txt", 1200);
+                    write(a, "two.txt", 2400);
+                    write(new File(a, "sub"), "three.txt", 3600);
+
+                    // 1. 复制整个目录
+                    ArrayList<File> srcs = new ArrayList<File>();
+                    srcs.add(a);
+                    int[] r = Ops.run(srcs, b, false, Ops.KEEP_BOTH, null);
+                    int files = countFiles(b);
+                    sb.append("copy ok=").append(r[0]).append(" fail=").append(r[2])
+                      .append(" files=").append(files).append('\n');
+                    if (r[0] != 1 || files != 3) bad++;
+
+                    // 2. 同名冲突：再拷一次，KEEP_BOTH 应该多出一份 src (1)
+                    r = Ops.run(srcs, b, false, Ops.KEEP_BOTH, null);
+                    int dup = new File(b, "src (1)").exists() ? 1 : 0;
+                    sb.append("conflict keepboth dup=").append(dup)
+                      .append(" files=").append(countFiles(b)).append('\n');
+                    if (dup != 1) bad++;
+
+                    // 3. 移动单个文件
+                    ArrayList<File> one = new ArrayList<File>();
+                    one.add(new File(b, "src/two.txt"));
+                    r = Ops.run(one, c, true, Ops.KEEP_BOTH, null);
+                    boolean moved = new File(c, "two.txt").exists()
+                            && !new File(b, "src/two.txt").exists();
+                    sb.append("move ok=").append(r[0]).append(" moved=").append(moved).append('\n');
+                    if (!moved) bad++;
+
+                    // 4. 删除进回收站，再从回收站还原
+                    ArrayList<String> del = new ArrayList<String>();
+                    String victim = new File(c, "two.txt").getAbsolutePath();
+                    del.add(victim);
+                    int n = Trash.moveIn(del);
+                    boolean gone = !new File(victim).exists();
+                    sb.append("trash in=").append(n).append(" gone=").append(gone).append('\n');
+                    if (n != 1 || !gone) bad++;
+                    ArrayList<Trash.Item> back = new ArrayList<Trash.Item>();
+                    for (Trash.Item it : Trash.list()) {
+                        if (it.origin.equals(victim)) back.add(it);
+                    }
+                    int rn = Trash.restore(back);
+                    boolean came = new File(victim).exists();
+                    sb.append("trash restore=").append(rn).append(" back=").append(came).append('\n');
+                    if (!came) bad++;
+
+                    // 5. 压缩
+                    File zip = new File(base, "pack.zip");
+                    ArrayList<File> zs = new ArrayList<File>();
+                    zs.add(b);
+                    int zn = Ops.zip(zs, zip, null);
+                    int entries = 0;
+                    try {
+                        java.util.zip.ZipFile zf = new java.util.zip.ZipFile(zip);
+                        entries = zf.size();
+                        zf.close();
+                    } catch (Throwable t) {}
+                    sb.append("zip entries=").append(zn).append('/').append(entries)
+                      .append(" size=").append(zip.length()).append('\n');
+                    if (zn < 1 || entries < 1) bad++;
+
+                    // 6. 批量改名的规则展开
+                    String nm = expand("旅行_{n}{ext}", "photo.jpg", 7);
+                    sb.append("expand=").append(nm).append('\n');
+                    if (!"旅行_7.jpg".equals(nm)) bad++;
+
+                    // 7. 回收站清空
+                    Trash.clear();
+                    sb.append("trash cleared exists=").append(Trash.dir().exists()).append('\n');
+                    if (Trash.dir().exists()) bad++;
+
+                } catch (Throwable t) {
+                    sb.append("EXCEPTION ").append(t).append('\n');
+                    bad++;
+                } finally {
+                    FileOp.delete(base);
+                }
+                sb.append(bad == 0 ? "ALL PASS" : ("FAIL " + bad));
+                android.util.Log.i("SextantSelfTest", sb.toString());
+            }
+        }).start();
+    }
+
+    private void write(File dir, String name, int bytes) {
+        try {
+            FileOutputStream o = new FileOutputStream(new File(dir, name));
+            byte[] buf = new byte[bytes];
+            for (int i = 0; i < bytes; i++) buf[i] = (byte) ('a' + i % 26);
+            o.write(buf);
+            o.close();
+        } catch (Throwable t) { }
+    }
+
+    private int countFiles(File d) {
+        File[] fs = d.listFiles();
+        if (fs == null) return 0;
+        int n = 0;
+        for (File f : fs) n += f.isDirectory() ? countFiles(f) : 1;
+        return n;
+    }
+
     // ---------------------------------------------------------------- 杂项
 
     private void prompt(String title, String init, final int selMode, final Once cb) {
@@ -1097,7 +2013,7 @@ public class MainActivity extends Activity {
         et.setTextColor(Ui.INK);
         android.graphics.drawable.GradientDrawable gd =
                 new android.graphics.drawable.GradientDrawable();
-        gd.setColor(0xFFF4F5F7);
+        gd.setColor(Ui.FIELD);
         gd.setCornerRadius(Ui.dp(this, 9));
         et.setBackground(gd);
         int eh = Ui.dp(this, 11), ev = Ui.dp(this, 9);
@@ -1108,7 +2024,7 @@ public class MainActivity extends Activity {
         box.setPadding(p, Ui.dp(this, 6), p, 0);
         box.addView(et, new LinearLayout.LayoutParams(MP, WC));
 
-        final AlertDialog dlg = new AlertDialog.Builder(this)
+        final AlertDialog dlg = Ui.dlg(this)
                 .setTitle(title)
                 .setView(box)
                 .setPositiveButton(L.t("确定", "OK"), new DialogInterface.OnClickListener() {

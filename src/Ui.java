@@ -1,6 +1,8 @@
 package cn.lanlan.sextant;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -10,17 +12,43 @@ import android.graphics.Typeface;
 /**
  * 配色、尺寸、图标。全部自绘，不依赖任何图片资源 —— APK 里没有一张图，
  * 图标按扩展名现画并缓存，几十种类型只占几十个 bitmap。
+ *
+ * 配色是可变的：建界面之前先 applyTheme()，之后所有 Ui.XXX 读到的都是那套值。
+ * 切主题靠重建 Activity，不去逐个 View 刷色。
  */
 public final class Ui {
 
-    public static final int BG       = 0xFFFFFFFF;
-    public static final int BG2      = 0xFFF7F8FA;
-    public static final int INK      = 0xFF1B1D21;
-    public static final int SUB      = 0xFF6E7580;
-    public static final int DIM      = 0xFF9AA1AC;
-    public static final int LINE     = 0xFFE8EAEE;
-    public static final int ACCENT   = 0xFF2F6FEB;
-    public static final int ACCENT_BG= 0xFFEAF1FE;
+    // ---- 浅色（默认值，写在这里是为了没调 applyTheme 时也不至于全黑）
+    public static int BG        = 0xFFFFFFFF;
+    public static int BG2       = 0xFFF7F8FA;
+    public static int INK       = 0xFF1B1D21;
+    public static int SUB       = 0xFF6E7580;
+    public static int DIM       = 0xFF9AA1AC;
+    public static int LINE      = 0xFFE8EAEE;
+    public static int ACCENT    = 0xFF2F6FEB;
+    public static int ACCENT_BG = 0xFFEAF1FE;
+    public static int FIELD     = 0xFFF4F5F7;   // 输入框底
+    public static int WARN_BG   = 0xFFFFF7E6;   // 权限横幅
+    public static int WARN_INK  = 0xFF8A6D3B;
+    public static int DANGER    = 0xFFD9534F;   // 删除、清空
+    public static int RING      = 0xFFCBD1DA;   // 未勾选的圈
+    public static int TRASH_TINT= 0xFFB0B6C0;
+
+    // 文件夹图标三色：背签 / 正面 / 描边
+    public static int FOLD_BACK = 0xFFC9DCFA;
+    public static int FOLD_FACE = 0xFFE3EDFD;
+    public static int FOLD_EDGE = 0xFFB9D0F2;
+
+    // ---- 主题
+    public static final int THEME_AUTO = 0, THEME_LIGHT = 1, THEME_DARK = 2;
+    /** 用户选的模式：0 跟系统 / 1 浅色 / 2 深色 */
+    public static int themeMode = THEME_AUTO;
+    /** 当前实际是不是深色 */
+    public static boolean dark;
+
+    private static final String PREF = "sextant";
+    private static final String KEY_THEME = "theme";
+    private static SharedPreferences sp;
 
     private static float density = 0f;
 
@@ -30,6 +58,80 @@ public final class Ui {
         if (density == 0f) {
             density = c.getResources().getDisplayMetrics().density;
         }
+    }
+
+    private static SharedPreferences sp(Context c) {
+        if (sp == null) sp = c.getApplicationContext().getSharedPreferences(PREF, 0);
+        return sp;
+    }
+
+    /** 读偏好 + 系统深色开关，把配色字段刷成当前该用的那套。建界面之前调一次。 */
+    public static void applyTheme(Context c) {
+        themeMode = sp(c).getInt(KEY_THEME, THEME_AUTO);
+        boolean sysDark = (c.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        dark = themeMode == THEME_DARK || (themeMode == THEME_AUTO && sysDark);
+        if (dark) {
+            BG         = 0xFF121418;
+            BG2        = 0xFF1B1E24;
+            INK        = 0xFFE6E9EE;
+            SUB        = 0xFFA0A7B2;
+            DIM        = 0xFF6E7580;
+            LINE       = 0xFF2B2F37;
+            ACCENT     = 0xFF6D9BF5;
+            ACCENT_BG  = 0xFF1D2A44;
+            FIELD      = 0xFF23272F;
+            WARN_BG    = 0xFF3A2F1C;
+            WARN_INK   = 0xFFE0C48A;
+            DANGER     = 0xFFE4695F;
+            RING       = 0xFF454B55;
+            TRASH_TINT = 0xFF7A828E;
+            FOLD_BACK  = 0xFF33456A;
+            FOLD_FACE  = 0xFF25324A;
+            FOLD_EDGE  = 0xFF41567E;
+        } else {
+            BG         = 0xFFFFFFFF;
+            BG2        = 0xFFF7F8FA;
+            INK        = 0xFF1B1D21;
+            SUB        = 0xFF6E7580;
+            DIM        = 0xFF9AA1AC;
+            LINE       = 0xFFE8EAEE;
+            ACCENT     = 0xFF2F6FEB;
+            ACCENT_BG  = 0xFFEAF1FE;
+            FIELD      = 0xFFF4F5F7;
+            WARN_BG    = 0xFFFFF7E6;
+            WARN_INK   = 0xFF8A6D3B;
+            DANGER     = 0xFFD9534F;
+            RING       = 0xFFCBD1DA;
+            TRASH_TINT = 0xFFB0B6C0;
+            FOLD_BACK  = 0xFFC9DCFA;
+            FOLD_FACE  = 0xFFE3EDFD;
+            FOLD_EDGE  = 0xFFB9D0F2;
+        }
+    }
+
+    public static void setThemeMode(Context c, int mode) {
+        themeMode = mode;
+        sp(c).edit().putInt(KEY_THEME, mode).apply();
+        applyTheme(c);
+    }
+
+    /** 主题菜单上那个勾，用文字比用图标省事。 */
+    public static String themeName(int mode) {
+        if (mode == THEME_LIGHT) return L.t("浅色", "Light");
+        if (mode == THEME_DARK) return L.t("深色", "Dark");
+        return L.t("跟随系统", "Follow system");
+    }
+
+    /**
+     * 弹窗工厂。系统对话框只有浅、深两套，按当前实际深浅挑一个套上。
+     * 不套的话，界面是深色、弹窗却是白的，或者反过来 —— 白底黑字变白底浅灰字。
+     */
+    public static android.app.AlertDialog.Builder dlg(android.content.Context c) {
+        android.content.Context ctx = new android.view.ContextThemeWrapper(c,
+                dark ? android.R.style.Theme_Material_Dialog_Alert
+                     : android.R.style.Theme_Material_Light_Dialog_Alert);
+        return new android.app.AlertDialog.Builder(ctx);
     }
 
     public static int dp(Context c, float v) {
@@ -53,6 +155,13 @@ public final class Ui {
     private static final String[] ZIP_EXT  = {"zip", "rar", "7z", "tar", "gz", "bz2", "xz"};
 
     private static int[] colorsFor(String ext) {
+        int[] c = colorsForLight(ext);
+        if (!dark) return c;
+        // 深色下把浅底换成半透明同色系，字换成亮一档，不然一排格子全是白块
+        return new int[]{0xFF000000 | (c[0] & 0x00FFFFFF) | 0x33000000, brighten(c[1])};
+    }
+
+    private static int[] colorsForLight(String ext) {
         if (ext == null || ext.length() == 0) return new int[]{0xFFF1F3F5, 0xFF7B838F};
         if (in(ext, DOC_EXT)) return new int[]{0xFFFDECEC, 0xFFD9534F};
         if (in(ext, IMG_EXT)) return new int[]{0xFFE9F7EF, 0xFF2E9E62};
@@ -67,6 +176,15 @@ public final class Ui {
         return new int[]{0xFFF1F3F5, 0xFF7B838F};
     }
 
+    /** 把颜色往白里提，深色底上用。 */
+    private static int brighten(int c) {
+        int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+        r = Math.min(255, (int) (r + (255 - r) * 0.42f));
+        g = Math.min(255, (int) (g + (255 - g) * 0.42f));
+        b = Math.min(255, (int) (b + (255 - b) * 0.42f));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
     private static boolean in(String s, String[] arr) {
         for (String a : arr) if (a.equals(s)) return true;
         return false;
@@ -78,29 +196,36 @@ public final class Ui {
         return name.substring(i + 1).toLowerCase();
     }
 
+    public static boolean isImage(String name) {
+        return in(extOf(name), IMG_EXT);
+    }
+
     /** 画一个 40dp 的图标：文件夹是夹子，文件是圆角方块 + 扩展名。 */
     public static Bitmap icon(Context c, String name, boolean dir) {
-        int s = dp(c, 40);
+        return icon(c, name, dir, dp(c, 40));
+    }
+
+    public static Bitmap icon(Context c, String name, boolean dir, int px) {
+        int s = px;
         Bitmap bm = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(bm);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         float r = dp(c, 7);
+        float k = s / (float) dp(c, 40);   // 尺寸不是 40dp 时按比例缩
 
         if (dir) {
-            // 背面的小标签
-            p.setColor(0xFFC9DCFA);
+            p.setColor(FOLD_BACK);
             p.setStyle(Paint.Style.FILL);
-            cv.drawRoundRect(new RectF(dp(c, 2), dp(c, 4),
-                            s * 0.48f, dp(c, 15)), dp(c, 4), dp(c, 4), p);
-            // 正面
-            p.setColor(0xFFE3EDFD);
-            cv.drawRoundRect(new RectF(dp(c, 2), dp(c, 11),
-                    s - dp(c, 2), s - dp(c, 4)), r, r, p);
-            p.setColor(0xFFB9D0F2);
+            cv.drawRoundRect(new RectF(dp(c, 2) * k, dp(c, 4) * k,
+                            s * 0.48f, dp(c, 15) * k), dp(c, 4), dp(c, 4), p);
+            p.setColor(FOLD_FACE);
+            cv.drawRoundRect(new RectF(dp(c, 2) * k, dp(c, 11) * k,
+                    s - dp(c, 2) * k, s - dp(c, 4) * k), r, r, p);
+            p.setColor(FOLD_EDGE);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(dp(c, 1.2f));
-            cv.drawRoundRect(new RectF(dp(c, 2), dp(c, 11),
-                    s - dp(c, 2), s - dp(c, 4)), r, r, p);
+            cv.drawRoundRect(new RectF(dp(c, 2) * k, dp(c, 11) * k,
+                    s - dp(c, 2) * k, s - dp(c, 4) * k), r, r, p);
             return bm;
         }
 
@@ -108,14 +233,14 @@ public final class Ui {
         int[] cw = colorsFor(ext);
         p.setColor(cw[0]);
         p.setStyle(Paint.Style.FILL);
-        cv.drawRoundRect(new RectF(dp(c, 3), dp(c, 3),
-                s - dp(c, 3), s - dp(c, 3)), r, r, p);
+        cv.drawRoundRect(new RectF(dp(c, 3) * k, dp(c, 3) * k,
+                s - dp(c, 3) * k, s - dp(c, 3) * k), r, r, p);
 
         String tag = ext.length() == 0 ? "·" : ext.toUpperCase();
         if (tag.length() > 4) tag = tag.substring(0, 4);
         p.setColor(cw[1]);
         p.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        float size = dp(c, tag.length() >= 4 ? 10.5f : 12.5f);
+        float size = dp(c, tag.length() >= 4 ? 10.5f : 12.5f) * k;
         p.setTextSize(size);
         p.setTextAlign(Paint.Align.CENTER);
         Paint.FontMetrics fm = p.getFontMetrics();
@@ -135,7 +260,7 @@ public final class Ui {
             p.setColor(ACCENT);
             p.setStyle(Paint.Style.FILL);
             cv.drawCircle(s / 2f, s / 2f, s / 2f - pad, p);
-            p.setColor(0xFFFFFFFF);
+            p.setColor(dark ? 0xFF12161C : 0xFFFFFFFF);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(dp(c, 2.2f));
             p.setStrokeCap(Paint.Cap.ROUND);
@@ -145,7 +270,7 @@ public final class Ui {
             path.lineTo(s * 0.72f, s * 0.35f);
             cv.drawPath(path, p);
         } else {
-            p.setColor(0xFFCBD1DA);
+            p.setColor(RING);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(dp(c, 1.6f));
             cv.drawCircle(s / 2f, s / 2f, s / 2f - pad - dp(c, 0.8f), p);
@@ -153,7 +278,7 @@ public final class Ui {
         return bm;
     }
 
-    /** 顶部工具按钮的图标（返回 / 更多 / 排序），纯线条。 */
+    /** 顶部工具按钮的图标（返回 / 更多 / 排序 / 收藏 / 回收站），纯线条。 */
     public static Bitmap glyph(Context c, String kind, int color) {
         int s = dp(c, 24);
         Bitmap bm = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
@@ -203,8 +328,6 @@ public final class Ui {
             path.lineTo(s * 0.30f, s * 0.70f);
             cv.drawPath(path, p);
         } else if ("net".equals(kind)) {
-            // 两台叠着的服务器，右边各一个小灯
-            p.setStyle(Paint.Style.STROKE);
             cv.drawRoundRect(new RectF(s * 0.20f, s * 0.20f, s * 0.80f, s * 0.46f),
                     s * 0.06f, s * 0.06f, p);
             cv.drawRoundRect(new RectF(s * 0.20f, s * 0.54f, s * 0.80f, s * 0.80f),
@@ -213,7 +336,6 @@ public final class Ui {
             cv.drawCircle(s * 0.68f, s * 0.33f, s * 0.038f, p);
             cv.drawCircle(s * 0.68f, s * 0.67f, s * 0.038f, p);
         } else if ("archive".equals(kind)) {
-            // 一个带盖的箱子
             cv.drawRoundRect(new RectF(s * 0.18f, s * 0.34f, s * 0.82f, s * 0.82f),
                     s * 0.05f, s * 0.05f, p);
             path.moveTo(s * 0.28f, s * 0.34f);
@@ -221,6 +343,41 @@ public final class Ui {
             path.moveTo(s * 0.42f, s * 0.56f);
             path.lineTo(s * 0.58f, s * 0.56f);
             cv.drawPath(path, p);
+        } else if ("star".equals(kind)) {
+            // 五角星，收藏用
+            double cx = s / 2.0, cy = s * 0.53, R = s * 0.34, r2 = s * 0.145;
+            for (int i = 0; i < 10; i++) {
+                double ang = -Math.PI / 2 + i * Math.PI / 5;
+                double rr = (i % 2 == 0) ? R : r2;
+                float x = (float) (cx + rr * Math.cos(ang));
+                float y = (float) (cy + rr * Math.sin(ang));
+                if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+            }
+            path.close();
+            cv.drawPath(path, p);
+        } else if ("trash".equals(kind)) {
+            // 垃圾桶：盖 + 桶身 + 两道竖线
+            path.moveTo(s * 0.20f, s * 0.30f);
+            path.lineTo(s * 0.80f, s * 0.30f);
+            path.moveTo(s * 0.40f, s * 0.30f);
+            path.lineTo(s * 0.42f, s * 0.20f);
+            path.lineTo(s * 0.58f, s * 0.20f);
+            path.lineTo(s * 0.60f, s * 0.30f);
+            cv.drawPath(path, p);
+            cv.drawRoundRect(new RectF(s * 0.26f, s * 0.32f, s * 0.74f, s * 0.82f),
+                    s * 0.05f, s * 0.05f, p);
+            path.reset();
+            path.moveTo(s * 0.42f, s * 0.44f);
+            path.lineTo(s * 0.42f, s * 0.70f);
+            path.moveTo(s * 0.58f, s * 0.44f);
+            path.lineTo(s * 0.58f, s * 0.70f);
+            cv.drawPath(path, p);
+        } else if ("paste".equals(kind)) {
+            // 剪贴板：外框 + 上方夹子
+            cv.drawRoundRect(new RectF(s * 0.22f, s * 0.24f, s * 0.78f, s * 0.84f),
+                    s * 0.07f, s * 0.07f, p);
+            cv.drawRoundRect(new RectF(s * 0.38f, s * 0.16f, s * 0.62f, s * 0.32f),
+                    s * 0.05f, s * 0.05f, p);
         }
         return bm;
     }
@@ -255,6 +412,15 @@ public final class Ui {
             }
         });
         return tv;
+    }
+
+    /** 抽屉式弹窗的圆角底色，深色下不至于是一块白。 */
+    public static android.graphics.drawable.GradientDrawable pill(int color, float radius) {
+        android.graphics.drawable.GradientDrawable g =
+                new android.graphics.drawable.GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(radius);
+        return g;
     }
 
     /** 应用标记：跟启动图标同款，深墨蓝圆角 + 白指北针。关于页顶上用。 */

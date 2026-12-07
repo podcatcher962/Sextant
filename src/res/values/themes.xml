@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 界面配色全部在代码里（Ui.java），这里只管窗口那几处由系统画的地方。
+         forceDarkAllowed 关掉：深色我们已经自己做了，再让系统反一次色，
+         会出现「白底配浅灰字」——黑不下去，也白不回来。 -->
     <style name="LanTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:colorAccent">@color/accent</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 </resources>

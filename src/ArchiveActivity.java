@@ -62,6 +62,7 @@ public class ArchiveActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         L.load(this);
+        Ui.applyTheme(this);   // 颜色要在建界面之前定下
         String p = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_PATH);
         if (p == null) {
             finish();
@@ -347,7 +348,7 @@ public class ArchiveActivity extends Activity {
     private void askExtract() {
         final File dest = defaultDest();
         if (dest.exists()) {
-            new AlertDialog.Builder(this)
+            Ui.dlg(this)
                     .setTitle(L.t("文件夹已经有了", "Folder already exists"))
                     .setMessage(dest.getAbsolutePath() + L.t("\n\n里面的同名文件会被覆盖。", "\n\nSame-named files inside will be overwritten."))
                     .setNegativeButton(L.t("取消", "Cancel"), null)
@@ -383,13 +384,13 @@ public class ArchiveActivity extends Activity {
                     public void run() {
                         hideProgress();
                         if (ferr != null) {
-                            new AlertDialog.Builder(ArchiveActivity.this)
+                            Ui.dlg(ArchiveActivity.this)
                                     .setTitle(L.t("解压没完成", "Extraction incomplete"))
                                     .setMessage(ferr)
                                     .setPositiveButton(L.t("好", "OK"), null)
                                     .show();
                         } else {
-                            new AlertDialog.Builder(ArchiveActivity.this)
+                            Ui.dlg(ArchiveActivity.this)
                                     .setTitle(L.t("解压完成", "Extraction complete"))
                                     .setMessage(L.t("解出 " + res[0] + " 个文件", "Extracted " + res[0] + " files")
                                             + "\n" + dest.getAbsolutePath())
@@ -530,7 +531,7 @@ public class ArchiveActivity extends Activity {
         blp.topMargin = Ui.dp(this, 14);
         progBar.setLayoutParams(blp);
         box.addView(progBar);
-        progDlg = new AlertDialog.Builder(this).setView(box).setCancelable(false).create();
+        progDlg = Ui.dlg(this).setView(box).setCancelable(false).create();
         progDlg.show();
     }
 

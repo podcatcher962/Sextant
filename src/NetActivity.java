@@ -38,6 +38,7 @@ public class NetActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         L.load(this);
+        Ui.applyTheme(this);   // 颜色要在建界面之前定下
         // 自测入口：MIUI 不让 adb 点屏，只能靠参数把一条配置塞进来再直接进浏览页。
         // 格式 type|host|port|path|user|pass，type 用 0/1/2/3（SMB/WebDAV/FTP/SFTP）。
         String quick = getIntent() == null ? null : getIntent().getStringExtra("quick");
@@ -219,7 +220,7 @@ public class NetActivity extends Activity {
     }
 
     private void menu(final Remote r) {
-        new AlertDialog.Builder(this)
+        Ui.dlg(this)
                 .setItems(new String[]{L.t("编辑", "Edit"), L.t("删除", "Delete")}, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int i) {
                         if (i == 0) {
@@ -233,7 +234,7 @@ public class NetActivity extends Activity {
     }
 
     private void confirmDelete(final Remote r) {
-        new AlertDialog.Builder(this)
+        Ui.dlg(this)
                 .setTitle(L.t("删除这个存储？", "Remove this storage?"))
                 .setMessage(L.t("只删手机里保存的配置，服务器上的文件不动。", "Only the settings saved on this phone are removed. Files on the server stay."))
                 .setNegativeButton(L.t("取消", "Cancel"), null)
@@ -275,7 +276,7 @@ public class NetActivity extends Activity {
         typeView.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
         typeView.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                new AlertDialog.Builder(NetActivity.this)
+                Ui.dlg(NetActivity.this)
                         .setTitle(L.t("类型", "Type"))
                         .setSingleChoiceItems(Remote.TYPE_NAME, type,
                                 new DialogInterface.OnClickListener() {
@@ -326,7 +327,7 @@ public class NetActivity extends Activity {
 
         sv.addView(box);
 
-        new AlertDialog.Builder(this)
+        Ui.dlg(this)
                 .setTitle(src == null ? L.t("添加网络存储", "Add network storage") : L.t("编辑", "Edit"))
                 .setView(sv)
                 .setNegativeButton(L.t("取消", "Cancel"), null)

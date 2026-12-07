@@ -2,6 +2,9 @@ package cn.lanlan.sextant;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -15,17 +18,40 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** 行布局全部代码拼，省掉一套 layout 资源；图标按扩展名缓存。 */
+/**
+ * 行布局全部代码拼，省掉一套 layout 资源；图标按扩展名缓存。
+ *
+ * 图片另有缩略图：先出扩展名色块，解码好在后台回来再换上去。
+ * 解码走两个线程的池子，最多留 120 张 —— 130 行的目录滚一趟不会卡，
+ * 内存也就七八兆，比一次性全解安全得多。
+ */
 public class EntryAdapter extends BaseAdapter {
 
+    private static final int THUMB_PX = 128;
+    private static final int THUMB_KEEP = 120;
+
     private final Context ctx;
-    private final ArrayList<Entry> data = new ArrayList<>();
-    private final HashSet<String> sel = new HashSet<>();
+    private final ArrayList<Entry> data = new ArrayList<Entry>();
+    private final HashSet<String> sel = new HashSet<String>();
     private boolean selecting;
-    private final HashMap<String, Bitmap> iconCache = new HashMap<>();
-    private final HashMap<String, Bitmap> checkCache = new HashMap<>();
+    private final HashMap<String, Bitmap> iconCache = new HashMap<String, Bitmap>();
+    private final HashMap<String, Bitmap> checkCache = new HashMap<String, Bitmap>();
+
+    private final LinkedHashMap<String, Bitmap> thumbs =
+            new LinkedHashMap<String, Bitmap>(64, 0.75f, true) {
+                protected boolean removeEldestEntry(Map.Entry<String, Bitmap> e) {
+                    return size() > THUMB_KEEP;
+                }
+            };
+    private final HashSet<String> pending = new HashSet<String>();
+    private static final ExecutorService pool = Executors.newFixedThreadPool(2);
+    private final Handler ui = new Handler(Looper.getMainLooper());
 
     public EntryAdapter(Context c) {
         this.ctx = c;
@@ -58,7 +84,17 @@ public class EntryAdapter extends BaseAdapter {
         }
         Entry e = data.get(pos);
 
-        row.icon.setImageBitmap(iconFor(e));
+        if (!e.dir && Ui.isImage(e.name)) {
+            Bitmap t = thumbs.get(e.path());
+            if (t != null) {
+                row.icon.setImageBitmap(t);
+            } else {
+                row.icon.setImageBitmap(iconFor(e));
+                requestThumb(e);
+            }
+        } else {
+            row.icon.setImageBitmap(iconFor(e));
+        }
         row.name.setText(e.name);
 
         String meta;
@@ -84,6 +120,46 @@ public class EntryAdapter extends BaseAdapter {
             row.setBackgroundColor(0x00000000);
         }
         return row;
+    }
+
+    private void requestThumb(final Entry e) {
+        final String p = e.path();
+        if (p == null || pending.contains(p)) return;
+        pending.add(p);
+        pool.execute(new Runnable() {
+            public void run() {
+                Bitmap bm = null;
+                try {
+                    bm = decode(p);
+                } catch (Throwable t) {
+                }
+                final Bitmap got = bm;
+                if (got != null) {
+                    ui.post(new Runnable() {
+                        public void run() {
+                            thumbs.put(p, got);
+                            pending.remove(p);
+                            notifyDataSetChanged();
+                        }
+                    });
+                } else {
+                    pending.remove(p);
+                }
+            }
+        });
+    }
+
+    /** 按目标边长做降采样解码，别把 4000×3000 的原图整个读进内存。 */
+    private static Bitmap decode(String path) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(path, o);
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+        int s = 1;
+        while (o.outWidth / (s * 2) >= THUMB_PX && o.outHeight / (s * 2) >= THUMB_PX) s *= 2;
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = s;
+        return BitmapFactory.decodeFile(path, o);
     }
 
     private Bitmap iconFor(Entry e) {

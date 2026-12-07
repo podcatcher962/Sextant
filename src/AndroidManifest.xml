@@ -16,6 +16,15 @@
          关于页的联网口径与这里一致。ACCESS_NETWORK_STATE 不需要，不加。 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- 「用其他应用打开」要列出能处理这个文件的 App。Android 11 起不声明的话
+         系统只返回自己，列表里就只剩 Sextant 一个。 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+
     <application
         android:label="Sextant"
         android:icon="@mipmap/ic_launcher"
@@ -51,6 +60,11 @@
 
         <activity
             android:name=".ArchiveActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".TrashActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 

@@ -55,9 +55,12 @@ public class InfoActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         L.load(this);
+        Ui.applyTheme(this);   // 颜色要在建界面之前定下
         Ui.init(this);
+        // 深色下状态栏要白字，浅色才要深字
         if (Build.VERSION.SDK_INT >= 23) {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+            getWindow().getDecorView().setSystemUiVisibility(
+                    Ui.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         }
         String page = getIntent() == null ? ABOUT : getIntent().getStringExtra(PAGE);
         if (HELP.equals(page)) {
@@ -255,11 +258,38 @@ public class InfoActivity extends Activity {
                 + L.t("不额外装解码器。", "the system stack — no bundled decoders.")));
 
         c.addView(head(L.t("多选", "Multi-select")));
-        c.addView(body(L.t("长按任意一项进入选择模式，之后点按可以增减。底栏会出现改名、属性、", "Long-press any item to start selecting; tap more items to add or remove. The bottom bar offers rename, info, ")
-                + L.t("分享、删除；选中一项时改名和属性可用，选多项时这两个会变灰。", "share and delete. Rename and info stay available for a single item and grey out for several.")));
+        c.addView(body(L.t("长按任意一项进入选择模式，之后点按可以增减。底栏是复制、移动、", "Long-press any item to start selecting; tap more items to add or remove. The bottom bar gives you copy, move, ")
+                + L.t("重命名、分享、删除，装了不下的收进「更多」：属性、批量改名、", "rename, share and delete; the rest live under More — info, batch rename, ")
+                + L.t("压缩成 ZIP、用其他应用打开。重命名只对单个文件可用。", "compress to ZIP and open with. Rename only applies to a single item.")));
+
+        c.addView(head(L.t("复制与移动", "Copy and move")));
+        c.addView(body(L.t("选中若干项 → 底栏「复制」或「移动」，屏幕底下会浮出一条提示，", "Select some items → Copy or Move in the bottom bar. A bar slides up from the bottom saying ")
+                + L.t("写着「已复制 3 项」。然后进到目标文件夹，点那条上的「粘贴到此处」。", "Copied 3 items. Walk into the destination folder and tap Paste here on that bar.")
+                + L.t("不想粘了就点右边的「×」。", "Tap × to drop it.")));
+        c.addView(body(L.t("目标文件夹里已经有同名的，会先问一句：两份都留（新的自动改名）、", "If the destination already has the same names it asks first: keep both (the new ones get a suffix), ")
+                + L.t("覆盖原来的、或者跳过。整批可以随时取消。", "replace the existing ones, or skip them. You can cancel mid-way at any time.")));
+        c.addView(body(L.t("同一块存储上是直接挪位置，不产生第二份文件，再大也是瞬间的；", "Within the same storage it just moves the entry — no second copy, instant even for huge files. ")
+                + L.t("跨存储（比如 SD 卡到内部存储）才会真的拷一遍，那时会显示进度。", "Only across storages (SD card to internal, say) does it copy, and then you see progress.")));
+
+        c.addView(head(L.t("回收站", "Recycle bin")));
+        c.addView(body(L.t("删除不再直接抹掉，而是先搬进回收站，在「⋮」→ 回收站里能看到。", "Delete no longer wipes files. They move to the recycle bin, reachable from ⋮ → Recycle bin. ")
+                + L.t("点一项可以还原到原来的位置，也可以彻底删掉。", "Tap an item to restore it to where it came from, or to delete it for good.")));
+        c.addView(body(L.t("回收站里的东西留 " + Trash.KEEP_DAYS + " 天，过期自动清掉，也可以手动「清空」。", "Items stay for " + Trash.KEEP_DAYS + " days, then go automatically. You can also Empty it yourself.")
+                + L.t("真想直接删干净，删除时选「彻底删除」那一项，不经过回收站。", "To skip the bin entirely, pick Delete forever in the confirmation.")));
+        c.addView(body(L.t("回收站放在内部存储的 .sextant_trash 里，占的是同一块空间，", "The bin lives in .sextant_trash on internal storage, so it uses the same space — ")
+                + L.t("不会凭空多出一份。", "nothing gets duplicated.")));
+
+        c.addView(head(L.t("收藏夹", "Favorites")));
+        c.addView(body(L.t("常用目录进一次就能钉住：「⋮」→ 收藏这个文件夹。以后「⋮」→ 收藏夹，", "Pin a folder you use often: ⋮ → Favorite this folder. Later, ⋮ → Favorites, ")
+                + L.t("点一下就跳过去，不用一层层点。", "tap once and you are there — no drilling down.")));
+
+        c.addView(head(L.t("批量改名", "Batch rename")));
+        c.addView(body(L.t("多选之后「更多」→ 批量改名。规则里三个占位符：{name} 原名、", "After selecting, More → Batch rename. Three placeholders in the rule: {name} the original ")
+                + L.t("{n} 序号、{ext} 扩展名，比如「旅行_{n}{ext}」会变成旅行_1.jpg、旅行_2.jpg。", "name, {n} the number, {ext} the extension. So Trip_{n}{ext} gives Trip_1.jpg, Trip_2.jpg.")
+                + L.t("输入框下面会实时预览前三个结果，确认没写错再按。", "The first three results preview live as you type — check them before you apply.")));
 
         c.addView(head(L.t("属性", "File info")));
-        c.addView(body(L.t("长按选中一项 → 底栏「属性」。看名称、类型、位置、大小、修改时间和读写权限。", "Long-press one item → Info in the bottom bar. Shows name, type, location, size, modified time and read/write permission.")
+        c.addView(body(L.t("选中一项 → 「更多」→ 属性。看名称、类型、位置、大小、修改时间和读写权限。", "Select one item → More → Info. Shows name, type, location, size, modified time and read/write permission.")
                 + L.t("文件夹的大小要递归算，会先显示「正在统计」，一两秒后填上。", "Folder size is computed recursively: it says calculating first, then fills in a second or two later.")));
 
         c.addView(head(L.t("新建文件夹", "New folder")));
@@ -294,6 +324,18 @@ public class InfoActivity extends Activity {
         c.addView(body(L.t("压缩包里指向上级目录的条目（形如 ../）会被丢掉，解出来的东西不会跑到", "Entries that point at a parent directory (../) are dropped, so extracted files can never land ")
                 + L.t("目标文件夹外面。", "outside the target folder.")));
 
+        c.addView(head(L.t("压缩成 ZIP", "Compressing")));
+        c.addView(body(L.t("多选要打包的东西 → 「更多」→ 压缩成 ZIP。默认名字取自第一个文件或者", "Select what to pack → More → Compress to ZIP. The default name comes from the first item or ")
+                + L.t("当前文件夹名，可以改。压好的包放在当前目录，就能当普通文件分享出去。", "the current folder; you can change it. The archive lands in the current folder, ready to share.")));
+
+        c.addView(head(L.t("用其他应用打开", "Open with")));
+        c.addView(body(L.t("选中一个文件 → 「更多」→ 用其他应用打开，会列出手机上所有能处理这种文件的", "Select one file → More → Open with lists every app on the phone that can handle that kind of ")
+                + L.t("应用，带图标。自家那几个（夜车厢、墨吟、言札）排在前面，后面的小点就是记号。", "file, icons included. My own ones (Night Carriage, MoYin, YanZha) come first, marked with a dot.")));
+
+        c.addView(head(L.t("外观", "Appearance")));
+        c.addView(body(L.t("「⋮」→ 外观，三档：跟随系统、浅色、深色。选了就记住，下次打开还是那个样子。", "⋮ → Theme gives three choices: follow system, light, dark. The pick is remembered across launches.")
+                + L.t("深色不是把白色反过来，是另配的一套色，图标和分类色块都跟着换。", "Dark is a hand-picked palette rather than an inversion — icons and category colours switch too.")));
+
         c.addView(head(L.t("权限", "Permissions")));
         c.addView(body(L.t("首次启动会跳到系统设置要求「所有文件访问权限」。不给的话只能看到空目录；", "On first launch it jumps to system settings for ‘All files access’. Without it you only see empty folders; ")
                 + L.t("给了之后才能读写整个存储。系统设置里随时可以收回。", "with it you can read and write the whole storage. You can revoke it in system settings at any time.")));
@@ -303,7 +345,8 @@ public class InfoActivity extends Activity {
                 + L.t("应用都读不到，Sextant 也一样。这不是权限没给，是系统不让。", "can read them, Sextant included. It is not a missing permission — the system forbids it.")));
 
         c.addView(head(L.t("联网这件事", "Network access")));
-        c.addView(body(L.t("不联网也能用：本地浏览、搜索、改名、压缩包全部离线。", "Works fully offline: browsing, search, rename and archives never touch the network. ")
+        c.addView(body(L.t("不联网也能用：浏览、搜索、复制移动、回收站、改名、压缩包、", "Works fully offline: browsing, search, copy and move, the recycle bin, rename, archives and ")
+                + L.t("图片缩略图全部离线。", "image thumbnails never touch the network. ")
                 + L.t("会发网络请求的只有两处——你自己添加并点进去的网络存储，", "Only two things ever make network requests: network storage you added and opened yourself, ")
                 + L.t("以及你按「检查更新」时向 GitHub 读一次版本号（不带设备标识）。", "and one version read from GitHub when you tap Update (no device ID).")
                 + L.t("除此之外不上传、不收集、无广告。", "Nothing else is uploaded, collected or advertised.")));
@@ -322,8 +365,8 @@ public class InfoActivity extends Activity {
         c.addView(head(L.t("免责声明", "Disclaimer")));
         c.addView(body(L.t("1. 本软件按「现状」提供，不附带任何明示或暗示的担保，包括但不限于", "1. This software is provided as is, with no warranty of any kind, express or implied, including but not ")
                 + L.t("适销性与特定用途适用性。", "limited to merchantability and fitness for a particular purpose.")));
-        c.addView(body(L.t("2. 删除、移动、重命名会直接改动你存储上的文件，操作前请自行确认。", "2. Delete, move and rename change files on your storage directly. Please double-check before you act. ")
-                + L.t("重要数据建议先备份。", "Back up important data first.")));
+        c.addView(body(L.t("2. 复制、移动、改名、删除都会直接改动你存储上的文件。删除会先进回收站，", "2. Copy, move, rename and delete all change files on your storage directly. Deletes go to the recycle ")
+                + L.t("但「彻底删除」、清空回收站以及过期自动清理都不可恢复。重要数据建议先备份。", "bin first, but Delete forever, emptying the bin and automatic expiry are not recoverable. Back up important data.")));
         c.addView(body(L.t("3. 因误操作、存储介质故障、系统限制或第三方应用导致的数据丢失，", "3. The author is not liable for data loss caused by mistakes, failing media, system limits ")
                 + L.t("作者不承担责任。", "or third-party apps.")));
         c.addView(body(L.t("4. 本软件不收集、不上传你的文件内容与个人信息。", "4. This software does not collect or upload your file contents or personal information.")));
@@ -434,7 +477,7 @@ public class InfoActivity extends Activity {
 
     private void report(String cur, String tag, String err) {
         if ("none".equals(err)) {
-            new AlertDialog.Builder(this)
+            Ui.dlg(this)
                     .setTitle(L.t("官方页面还没有发布版本", "No release published yet"))
                     .setMessage(L.t("这个仓库还没有发过正式版。发布之后这里就能查到最新版本。", "This repository has no official release yet. Once one is published, the latest version shows up here."))
                     .setPositiveButton(L.t("打开仓库", "Open repository"), new DialogInterface.OnClickListener() {
@@ -449,7 +492,7 @@ public class InfoActivity extends Activity {
             return;
         }
         if (bare(tag).equals(bare(cur))) {
-            new AlertDialog.Builder(this)
+            Ui.dlg(this)
                     .setTitle(L.t("已是最新版本", "You are up to date"))
                     .setMessage(L.t("当前 " + cur + " 就是官方最新版。",
                             "You are on " + cur + ", the latest official build."))
@@ -457,7 +500,7 @@ public class InfoActivity extends Activity {
                     .show();
             return;
         }
-        new AlertDialog.Builder(this)
+        Ui.dlg(this)
                 .setTitle(L.t("发现新版本 " + tag, "Version " + tag + " is out"))
                 .setMessage(L.t("请到官方页面下载安装包。", "Get the new build from the official page."))
                 .setPositiveButton(L.t("去下载", "Get it"), new DialogInterface.OnClickListener() {
@@ -517,7 +560,8 @@ public class InfoActivity extends Activity {
             b.setTextColor(0xFFFFFFFF);
             b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         } else {
-            g.setColor(0xFFFFFFFF);
+            // 空心按钮：底跟页面同色，只描一圈蓝边。深色下白底会晃眼
+            g.setColor(Ui.BG);
             g.setStroke(Math.max(1, dp(1)), Ui.ACCENT);
             b.setTextColor(Ui.ACCENT);
         }
