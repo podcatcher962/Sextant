@@ -1,3 +1,4 @@
+/* Sextant - (c) 2026 Lanlan Eternal - MIT License, see LICENSE */
 package cn.lanlan.sextant;
 
 import java.io.ByteArrayOutputStream;
