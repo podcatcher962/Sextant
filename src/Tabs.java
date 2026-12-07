@@ -92,6 +92,14 @@ public final class Tabs {
         if (cur >= paths.size()) cur = paths.size() - 1;
     }
 
+    /** 一次设好几页，用在「从别处带一组目录进来」。 */
+    public void setAll(java.util.List<String> list, int idx) {
+        if (list == null || list.isEmpty()) return;
+        paths.clear();
+        paths.addAll(list);
+        cur = (idx >= 0 && idx < paths.size()) ? idx : 0;
+    }
+
     public void setIndex(int i) {
         if (i >= 0 && i < paths.size()) cur = i;
     }

@@ -247,6 +247,10 @@ public class InfoActivity extends Activity {
         c.addView(head(L.t("浏览", "Browsing")));
         c.addView(body(L.t("点文件夹进入下一层，点左上箭头回上一级。标题下面那行是路径，", "Tap a folder to go in; tap the arrow at the top left to go back up. The line under the title is the path — ")
                 + L.t("每一节都能点，点哪一节就直接跳到哪一层，不用一级级退。", "every segment is tappable, so you can jump straight to any level instead of stepping back one by one.")));
+        c.addView(body(L.t("从子目录退回来会停在你刚才离开的那一项附近，不会跳回列表开头；", "Backing out of a subfolder lands you near the item you just left, not at the top of the list. ")
+                + L.t("切标签页、搜完退出来也一样。", "Switching tabs or leaving search does the same.")));
+        c.addView(body(L.t("已经在最外层（内部存储根、SD 卡根）时，左上不再显示箭头——", "At the outermost level (internal storage root, SD card root) the arrow disappears — ")
+                + L.t("退出应用请用手机自己的返回键，免得误触。", "use the phone's back key to leave, so a stray tap cannot close the app.")));
 
         c.addView(head(L.t("搜索", "Search")));
         c.addView(body(L.t("顶栏放大镜 → 输入关键词。会在当前文件夹里连子文件夹一起找，", "Magnifier in the top bar → type a keyword. It searches the current folder and every subfolder, ")
@@ -280,8 +284,12 @@ public class InfoActivity extends Activity {
                 + L.t("不会凭空多出一份。", "nothing gets duplicated.")));
 
         c.addView(head(L.t("收藏夹", "Favorites")));
-        c.addView(body(L.t("常用目录进一次就能钉住：「⋮」→ 收藏这个文件夹。以后「⋮」→ 收藏夹，", "Pin a folder you use often: ⋮ → Favorite this folder. Later, ⋮ → Favorites, ")
-                + L.t("点一下就跳过去，不用一层层点。", "tap once and you are there — no drilling down.")));
+        c.addView(body(L.t("长按任意一项进入多选，右上「⋮」里选「收藏到收藏夹」——", "Long-press any item to select it, then ⋮ → Add to favorites — ")
+                + L.t("文件夹和文件都能收。已经收过的，列表第二行开头会有一颗星。", "folders and files alike. Anything already saved gets a star at the start of its second line.")));
+        c.addView(body(L.t("要看的时候「⋮」→ 收藏夹，点一条就直接过去：文件夹进去，文件照常打开。", "To get back there, ⋮ → Favorites and tap an entry: folders open, files open as usual. ")
+                + L.t("同一批已经全收过，菜单会变成「从收藏夹移出」，一次就能撤掉。", "If everything selected is already saved, the menu turns into Remove from favorites.")));
+        c.addView(body(L.t("收藏的是路径，不是副本——文件本身没被搬动，也没占额外空间；", "What gets saved is the path, not a copy — nothing is moved and no extra space is used. ")
+                + L.t("原来的文件被删或改名了，点开时它会提示并把这一条自动清掉。", "If the file was deleted or renamed, tapping it says so and drops the entry.")));
 
         c.addView(head(L.t("批量改名", "Batch rename")));
         c.addView(body(L.t("多选之后「更多」→ 批量改名。规则里三个占位符：{name} 原名、", "After selecting, More → Batch rename. Three placeholders in the rule: {name} the original ")

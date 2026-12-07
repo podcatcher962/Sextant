@@ -67,6 +67,8 @@ public class ArchiveActivity extends Activity {
     private String pass;
     /** 这次操作要不要带密码重来，用来避免反复弹同一个框。 */
     private boolean askingPass;
+    /** 上一次给的密码解不开：再弹框时要说清是「密码不对」，不是「要密码」。 */
+    private boolean passWrong;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -91,6 +93,13 @@ public class ArchiveActivity extends Activity {
         // 自测入口：--es page zip --es path <包> --es selftest 1
         // MIUI 拦 input tap，只能让界面自己把解压跑完再把结果写进 logcat
         if (getIntent() != null && getIntent().getBooleanExtra("selftest", false)) selfTest();
+        // 自测入口：--ez exttest true 走正式的「解压到旁边」那条路，
+        // 密码不对时才会弹密码框（selfTest 直接调 unzip，绕过了这层）
+        if (getIntent() != null && getIntent().getBooleanExtra("exttest", false)) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                public void run() { extractTo(new File(src.getParentFile(), "_exttest_out")); }
+            }, 1200);
+        }
     }
 
     private void selfTest() {
@@ -324,6 +333,8 @@ public class ArchiveActivity extends Activity {
                     }
                 } catch (final Exception e) {
                     if (looksLikePassword(e)) {
+                        // 已经给过密码还是解不开，那就不是「要密码」而是「密码不对」
+                        passWrong = pass != null && pass.length() > 0;
                         ui(new Runnable() {
                             public void run() {
                                 askPass(new Runnable() {
@@ -403,6 +414,7 @@ public class ArchiveActivity extends Activity {
                     }
                 } catch (final Exception e) {
                     if (looksLikePassword(e)) {
+                        passWrong = pass != null && pass.length() > 0;
                         ui(new Runnable() {
                             public void run() {
                                 hideProgress();
@@ -426,6 +438,7 @@ public class ArchiveActivity extends Activity {
                                     .setPositiveButton(L.t("好", "OK"), null)
                                     .show();
                         } else {
+                            passWrong = false;   // 解开了，下次再碰到加密包从头算
                             Ui.dlg(ArchiveActivity.this)
                                     .setTitle(L.t("解压完成", "Extraction complete"))
                                     .setMessage(L.t("解出 " + res[0] + " 个文件", "Extracted " + res[0] + " files")
@@ -596,9 +609,13 @@ public class ArchiveActivity extends Activity {
         et.setPadding(pad, pad, pad, pad);
 
         final AlertDialog d = Ui.dlg(this)
-                .setTitle(L.t("需要密码", "Password required"))
-                .setMessage(L.t("这个压缩包加密了，输入密码才能解开。密码只留在本机内存里，不上传。",
-                        "This archive is encrypted. The password stays in memory on this device."))
+                .setTitle(passWrong ? L.t("密码不对", "Wrong password")
+                                  : L.t("需要密码", "Password required"))
+                .setMessage(passWrong
+                        ? L.t("刚才那个密码解不开，再输一次。密码只留在本机内存里，不上传。",
+                              "That password did not work. Try again — it stays in memory on this device.")
+                        : L.t("这个压缩包加密了，输入密码才能解开。密码只留在本机内存里，不上传。",
+                              "This archive is encrypted. The password stays in memory on this device."))
                 .setView(et)
                 .setPositiveButton(L.t("解开", "Open"), null)
                 .setNegativeButton(L.t("取消", "Cancel"), null)

@@ -39,8 +39,10 @@ import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Sextant 主界面。一个 ListView 装下全部浏览功能，
@@ -77,6 +79,16 @@ public class MainActivity extends Activity {
 
     /** 标签页。每个页只记一条路径，切页就是换目录重读一次。 */
     private Tabs tabs;
+
+    /**
+     * 每个目录停留时的滚动位置：路径 → {第一个可见项, 它距顶部的偏移}。
+     * 只存在内存里，进程被杀就当没记过——这不是导航栈，不需要持久化。
+     */
+    private final HashMap<String, int[]> scrollAt = new HashMap<String, int[]>();
+    /** 从子目录按返回时，那个子目录的名字：回到上层要把它滚到可见处。 */
+    private String pendingFocus;
+    /** 已收藏的路径集合，列表画星标时用，避免每行都去读一次 SharedPreferences。 */
+    private final HashSet<String> favSet = new HashSet<String>();
     private LinearLayout tabRow;
     /** 搜索范围：假 = 当前文件夹，真 = 整个内部存储。 */
     private boolean searchAll;
@@ -152,6 +164,85 @@ public class MainActivity extends Activity {
         }
         // 自测入口：--ez ztest true 跑一遍复制/移动/回收站/压缩
         if (getIntent() != null && getIntent().getBooleanExtra("ztest", false)) selfTest();
+        // 自测入口：--ez backpos true --ei at 6
+        // 把列表滚到第 6 项，钻进第一个子目录，再按返回，看回来时是不是还停在第 6 项附近
+        if (getIntent() != null && getIntent().getBooleanExtra("backpos", false)) {
+            final int at = getIntent().getIntExtra("at", 6);
+            final int[] tries = {0};
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    if (items.isEmpty() && ++tries[0] < 6) {
+                        ui.postDelayed(this, 600);
+                        return;
+                    }
+                    android.util.Log.i("SextantSelfTest", "backpos items=" + items.size()
+                            + " at=" + at + " tries=" + tries[0]);
+                    StringBuilder dbg = new StringBuilder();
+                    for (int i = 0; i < Math.min(4, items.size()); i++) {
+                        dbg.append(items.get(i).name).append(':').append(items.get(i).dir).append(' ');
+                    }
+                    android.util.Log.i("SextantSelfTest", "backpos head=" + dbg);
+                    list.setSelection(at);
+                    ui.postDelayed(new Runnable() {
+                        public void run() {
+                            // 从 at 往前找最近的文件夹（列表前段是目录、后段是文件）；
+                            // 记下它在列表里的位置，返回后 first 应该落回它附近
+                            File kid = null;
+                            int ki = -1;
+                            for (int i = Math.min(at, items.size() - 1); i >= 0; i--) {
+                                if (items.get(i).dir) { kid = items.get(i).file; ki = i; break; }
+                            }
+                            final int[] kidAt = {ki};
+                            if (kid == null) {
+                                android.util.Log.i("SextantSelfTest", "backpos NO CHILD");
+                                return;
+                            }
+                            final String kidName = kid.getName();
+                            open(kid);
+                            ui.postDelayed(new Runnable() {
+                                public void run() {
+                                    onBack();
+                                    ui.postDelayed(new Runnable() {
+                                        public void run() {
+                                            int f = list.getFirstVisiblePosition();
+                                            boolean ok = Math.abs(f - (kidAt[0] - 1)) <= 1;
+                                            android.util.Log.i("SextantSelfTest",
+                                                    "backpos at=" + at + " kid=" + kidAt[0]
+                                                            + " got=" + f + " ok=" + ok
+                                                            + " focus=" + kidName
+                                                            + " cur=" + (cur == null ? "-" : cur.getName()));
+                                        }
+                                    }, 1200);
+                                }
+                            }, 1200);
+                        }
+                    }, 500);
+                }
+            }, 900);
+        }
+        // 自测入口：--ez favadd true 把当前目录前三项收进收藏，看行上的星标
+        if (getIntent() != null && getIntent().getBooleanExtra("favadd", false)) {
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    ArrayList<String> ps = new ArrayList<String>();
+                    for (int i = 0; i < Math.min(3, items.size()); i++) ps.add(items.get(i).path());
+                    for (String p : ps) Fav.add(MainActivity.this, p);
+                    loadFavs();
+                    android.util.Log.i("SextantSelfTest", "favadd n=" + ps.size()
+                            + " stored=" + Fav.load(MainActivity.this).size());
+                }
+            }, 900);
+        }
+        // 截图入口：--es tabsets "路径1|路径2|路径3" 直接摆好几页，--ei tabindex 选当前页
+        String ts = getIntent() == null ? null : getIntent().getStringExtra("tabsets");
+        if (ts != null) {
+            ArrayList<String> tp = new ArrayList<String>();
+            for (String x : ts.split("\\|")) if (x.length() > 0) tp.add(x);
+            tabs.setAll(tp, getIntent().getIntExtra("tabindex", 0));
+            tabs.save(this);
+            refreshTabs();
+            open(new File(tabs.current()));
+        }
         // 截图入口：--ez tab true 多开两页，看标签条
         if (getIntent() != null && getIntent().getBooleanExtra("tab", false)) {
             ui.postDelayed(new Runnable() {
@@ -178,7 +269,13 @@ public class MainActivity extends Activity {
                 }
             }, 900);
         }
-        // 截图入口：--es trashadd "路径1|路径2" 直接塞进回收站，方便看那页
+        // 截图入口：--ez favlist true 直接弹出收藏夹，方便截图核对
+        if (getIntent() != null && getIntent().getBooleanExtra("favlist", false)) {
+            ui.postDelayed(new Runnable() {
+                public void run() { doFavList(); }
+            }, 1200);
+        }
+        // 截图入口：--ez trashadd "路径1|路径2" 直接塞进回收站，方便看那页
         String ta = getIntent() == null ? null : getIntent().getStringExtra("trashadd");
         if (ta != null) {
             ArrayList<String> ps = new ArrayList<String>();
@@ -213,6 +310,8 @@ public class MainActivity extends Activity {
             a.putExtra(ArchiveActivity.EXTRA_PATH,
                     getIntent() == null ? null : getIntent().getStringExtra("path"));
             a.putExtra("selftest", getIntent() != null && getIntent().getBooleanExtra("selftest", false));
+            // 自测入口：--ez exttest 走正式解压那条路，密码不对才会弹框
+            a.putExtra("exttest", getIntent() != null && getIntent().getBooleanExtra("exttest", false));
             // 自测入口：--es pass 密码，验证加密压缩包那条路
             a.putExtra("pass", getIntent() == null ? null : getIntent().getStringExtra("pass"));
             startActivity(a);
@@ -372,6 +471,7 @@ public class MainActivity extends Activity {
         root.addView(permBanner);
 
         adapter = new EntryAdapter(this);
+        loadFavs();
         list = new ListView(this);
         list.setAdapter(adapter);
         list.setDivider(null);
@@ -631,7 +731,9 @@ public class MainActivity extends Activity {
         chip.setLayoutParams(lp);
 
         TextView t = new TextView(this);
-        String name = labelOf(new File(tabs.at(i)));
+        String tp = tabs.at(i);
+        String name = ("/sdcard".equals(tp) || "/storage/emulated/0".equals(tp))
+                ? L.t("内部存储", "Internal storage") : labelOf(new File(tp));
         t.setText(name);
         t.setTextSize(12f);
         t.setTextColor(on ? Ui.ACCENT : Ui.SUB);
@@ -900,6 +1002,11 @@ public class MainActivity extends Activity {
         try {
             d = d.getCanonicalFile();
         } catch (Throwable t) { }
+        // 离开前把这一屏停在哪儿记下来，回来时按原样还原
+        rememberScroll();
+        // 回到上一层时，把刚离开的那个子目录滚到可见处——不然列表一重排就跳回开头
+        pendingFocus = null;
+        if (cur != null && d.equals(cur.getParentFile())) pendingFocus = cur.getName();
         cur = d;
         lastCount = -1;
         exitSelect();
@@ -912,13 +1019,59 @@ public class MainActivity extends Activity {
         load();
     }
 
+    /** 记下当前列表的滚动位置。换目录、切标签、开搜索之前都先调一次。 */
+    private void rememberScroll() {
+        if (cur == null || list == null || inSearch) return;
+        int first = list.getFirstVisiblePosition();
+        View v0 = list.getChildAt(0);
+        scrollAt.put(cur.getAbsolutePath(), new int[]{first, v0 == null ? 0 : v0.getTop()});
+    }
+
+    /**
+     * 列表填好之后把位置摆回去：优先「刚从哪个子目录退回来」，其次「上次停在这一屏的哪儿」。
+     * 都没有就保持顶部，跟以前一样。
+     */
+    private void restoreScroll(File d) {
+        if (list == null || adapter == null || d == null) return;
+        if (pendingFocus != null) {
+            String want = pendingFocus;
+            pendingFocus = null;
+            for (int i = 0; i < items.size(); i++) {
+                if (want.equals(items.get(i).name)) {
+                    // 往上留一行，能看出它的上下文
+                    list.setSelection(Math.max(0, i - 1));
+                    return;
+                }
+            }
+        }
+        int[] p = scrollAt.get(d.getAbsolutePath());
+        if (p != null) list.setSelectionFromTop(p[0], p[1]);
+    }
+
+    /** 当前这层是不是已经到顶了：卷根目录，或者上级是 /storage 这种系统目录。 */
+    private boolean atTop() {
+        return isStorageTop(cur);
+    }
+
+    static boolean isStorageTop(File d) {
+        if (d == null) return true;
+        String p = d.getAbsolutePath();
+        if (p.equals("/") || p.equals("/storage") || p.equals("/storage/emulated")) return true;
+        File par = d.getParentFile();
+        if (par == null) return true;
+        String pp = par.getAbsolutePath();
+        return pp.equals("/") || pp.equals("/storage") || pp.equals("/storage/emulated");
+    }
+
     private void updateHeader() {
         if (cur == null) return;
         String n = cur.getName();
         if (n.length() == 0) n = cur.getAbsolutePath();
         if ("0".equals(n)) n = L.t("内部存储", "Internal storage");
         tvTitle.setText(n);
-        btnBack.setAlpha(cur.getParentFile() == null ? 0.3f : 1f);
+        // 到卷根就没有「上一层」了。这里不留一个能点退出的箭头——
+        // 退应用交给系统回退键，跟大多数文件管理器一致，也不怕误触。
+        btnBack.setVisibility(atTop() ? View.INVISIBLE : View.VISIBLE);
         boolean crumbs = !selecting && !inSearch;
         crumbScroll.setVisibility(crumbs ? View.VISIBLE : View.GONE);
         tvCrumb.setVisibility(crumbs ? View.GONE : View.VISIBLE);
@@ -947,18 +1100,24 @@ public class MainActivity extends Activity {
             }
             crumbRow.addView(t);
         }
+        final TextView count = new TextView(this);
         if (lastCount >= 0) {
-            TextView c = new TextView(this);
-            c.setText(L.t("· " + lastCount + " 项", "· " + lastCount + " items"));
-            c.setTextSize(11f);
-            c.setTextColor(Ui.DIM);
-            c.setSingleLine(true);
-            c.setPadding(Ui.dp(this, 2), Ui.dp(this, 3), Ui.dp(this, 4), Ui.dp(this, 3));
-            crumbRow.addView(c);
+            count.setText(L.t("· " + lastCount + " 项", "· " + lastCount + " items"));
+            count.setTextSize(11f);
+            count.setTextColor(Ui.DIM);
+            count.setSingleLine(true);
+            count.setPadding(Ui.dp(this, 2), Ui.dp(this, 3), Ui.dp(this, 4), Ui.dp(this, 3));
+            crumbRow.addView(count);
         }
-        // 路径长了默认贴右，先看到的是当前目录
+        // 路径长了默认贴右，先看到的是当前目录。
+        // 要是连「内部存储 › …」都被挤掉半个字，先把「· N 项」去掉，字号一个都不缩。
         crumbScroll.post(new Runnable() {
-            public void run() { crumbScroll.fullScroll(View.FOCUS_RIGHT); }
+            public void run() {
+                if (count.getParent() != null && crumbRow.getWidth() > crumbScroll.getWidth()) {
+                    crumbRow.removeView(count);
+                }
+                crumbScroll.fullScroll(View.FOCUS_RIGHT);
+            }
         });
     }
 
@@ -1027,19 +1186,26 @@ public class MainActivity extends Activity {
                         items.clear();
                         items.addAll(out);
                         adapter.setData(items);
+                        adapter.setFavs(favSet);
                         empty.setText(L.t("这个文件夹是空的", "This folder is empty"));
                         lastCount = out.size();
                         if (!selecting) rebuildCrumbs();
+                        // 等这一帧量完高度再摆位置，否则 setSelectionFromTop 会被后到的布局顶回去
+                        ui.post(new Runnable() {
+                            public void run() {
+                                if (cur != null && cur.equals(d)) restoreScroll(d);
+                            }
+                        });
                     }
                 });
             }
         }).start();
     }
 
-    /** 改完东西以后刷新：在搜索态就重搜，不然重读目录。 */
+    /** 改完东西以后刷新：在搜索态就重搜，不然重读目录。重读也别忘了停在原处。 */
     private void reload() {
         if (inSearch) runSearch(lastQuery);
-        else load();
+        else { rememberScroll(); load(); }
     }
 
     // ---------------------------------------------------------------- 搜索
@@ -1047,6 +1213,7 @@ public class MainActivity extends Activity {
     private void enterSearch() {
         if (cur == null) return;
         if (selecting) exitSelect();   // 别让多选和搜索叠在一起
+        rememberScroll();              // 搜完退出来还停在原来那一屏
         inSearch = true;
         normalGroup.setVisibility(View.GONE);
         searchGroup.setVisibility(View.VISIBLE);
@@ -1132,6 +1299,7 @@ public class MainActivity extends Activity {
                         items.clear();
                         items.addAll(out);
                         adapter.setData(items);
+                        adapter.setFavs(favSet);
                         empty.setText(L.t("没有匹配的文件", "No matching files"));
                         lastCount = -1;
                         searchStatus.setText(out.isEmpty()
@@ -1648,36 +1816,73 @@ public class MainActivity extends Activity {
     private void doFavToggle() {
         if (cur == null) return;
         boolean on = Fav.toggle(this, cur.getAbsolutePath());
+        loadFavs();
         toast(on ? L.t("已收藏这个文件夹", "Added to favorites")
                 : L.t("已取消收藏", "Removed from favorites"));
+    }
+
+    /** 把收藏列表读进内存，顺手让列表重画星标。收藏改动之后都要调一次。 */
+    private void loadFavs() {
+        favSet.clear();
+        favSet.addAll(Fav.load(this));
+        if (adapter != null) {
+            adapter.setFavs(favSet);
+            adapter.notifyDataSetChanged();
+        }
+    }
+
+    /** 选中的这些是不是都已在收藏夹里，决定菜单显示「收藏」还是「移出」。 */
+    private boolean allSelFav() {
+        if (sel.isEmpty()) return false;
+        for (String p : sel) if (!favSet.contains(p)) return false;
+        return true;
+    }
+
+    /** 长按多选之后收藏：文件、文件夹一起收，已经全在里面就整体移出。 */
+    private void doFavSelected() {
+        if (sel.isEmpty()) return;
+        boolean all = allSelFav();
+        int n = sel.size();
+        for (String p : sel) {
+            if (all) Fav.remove(this, p);
+            else Fav.add(this, p);
+        }
+        loadFavs();
+        exitSelect();
+        toast(all ? L.t("已移出收藏夹 · " + n + " 项", "Removed " + n)
+                : L.t("已收藏 · " + n + " 项", "Added " + n + " to favorites"));
     }
 
     private void doFavList() {
         final ArrayList<String> fs = Fav.load(this);
         if (fs.isEmpty()) {
-            toast(L.t("还没收藏过文件夹。进一个目录，菜单里选「收藏这个文件夹」。",
-                    "No favorites yet. Open a folder and pick 'Favorite this folder'."));
+            toast(L.t("还没收藏过东西。长按一个文件或文件夹，右上角菜单里选「收藏到收藏夹」。",
+                    "Nothing saved yet. Long-press a file or folder and pick 'Add to favorites'."));
             return;
         }
         final String[] rows = new String[fs.size()];
         for (int i = 0; i < fs.size(); i++) {
-            String p = fs.get(i);
-            String root = Environment.getExternalStorageDirectory().getAbsolutePath();
-            String show = p.startsWith(root)
-                    ? L.t("内部存储", "Internal storage") + p.substring(root.length())
-                    : p;
-            rows[i] = "★  " + show;
+            File f = new File(fs.get(i));
+            String name = f.getName();
+            if (name.length() == 0) name = f.getAbsolutePath();
+            File par = f.getParentFile();
+            // 只写上一级目录名：整条路径会折成两行，把弹窗撑得很难看
+            rows[i] = "★  " + name + "   ·   " + (par == null ? "" : labelOf(par));
         }
         AlertDialog d = Ui.dlg(this)
                 .setTitle(L.t("收藏夹", "Favorites"))
                 .setItems(rows, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface dd, int w) {
                         File f = new File(fs.get(w));
-                        if (f.isDirectory()) open(f);
-                        else {
-                            toast(L.t("这个文件夹不在了", "That folder is gone"));
+                        if (!f.exists()) {
+                            toast(L.t("这一项不在了，已帮你移出收藏夹",
+                                    "That item is gone — removed from favorites"));
                             Fav.remove(MainActivity.this, fs.get(w));
+                            loadFavs();
+                            return;
                         }
+                        if (f.isDirectory()) open(f);
+                        else openFile(f);
                     }
                 })
                 .setPositiveButton(L.t("删除某项", "Remove one"), new DialogInterface.OnClickListener() {
@@ -1690,12 +1895,17 @@ public class MainActivity extends Activity {
 
     private void removeFav(final ArrayList<String> fs) {
         final String[] rows = new String[fs.size()];
-        for (int i = 0; i < fs.size(); i++) rows[i] = fs.get(i);
+        for (int i = 0; i < fs.size(); i++) {
+            File f = new File(fs.get(i));
+            String name = f.getName();
+            rows[i] = (name.length() == 0 ? fs.get(i) : name) + "   ·   " + fs.get(i);
+        }
         Ui.dlg(this)
                 .setTitle(L.t("删掉哪一项", "Remove which one"))
                 .setItems(rows, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
                         Fav.remove(MainActivity.this, fs.get(w));
+                        loadFavs();
                         toast(L.t("已移出收藏夹", "Removed"));
                     }
                 })
@@ -2075,7 +2285,11 @@ public class MainActivity extends Activity {
             m.add(0, 19, 3, L.t("压缩成 ZIP", "Compress to ZIP"));
             m.add(0, 20, 4, L.t("用其他应用打开", "Open with"));
             m.add(0, 22, 5, L.t("校验和（SHA-256）", "Checksum (SHA-256)"));
-            m.add(0, 21, 6, L.t("彻底删除", "Delete forever"));
+            // 长按选中之后，收藏就落在这里——文件和文件夹都能收
+            m.add(0, 30, 6, allSelFav()
+                    ? L.t("从收藏夹移出", "Remove from favorites")
+                    : L.t("收藏到收藏夹", "Add to favorites"));
+            m.add(0, 21, 7, L.t("彻底删除", "Delete forever"));
         } else {
             int tn = Trash.count();
             m.add(0, 12, 0, L.t("网络存储", "Network storage"));
@@ -2129,6 +2343,7 @@ public class MainActivity extends Activity {
             case 21: doDeleteForever(); break;
             case 22: doChecksum(); break;
             case 23: doAnalyze(); break;
+            case 30: doFavSelected(); break;
             case 100: selectAll(); break;
             default: break;
         }
@@ -2276,7 +2491,33 @@ public class MainActivity extends Activity {
                     sb.append("tabs ok=").append(okT).append('\n');
                     if (!okT) bad++;
 
-                    // 11. 回收站清空
+                    // 11. 收藏：加两项、判重、移出一项，剩下的还在
+                    Fav.remove(MainActivity.this, "/fav/one");
+                    Fav.remove(MainActivity.this, "/fav/two");
+                    Fav.add(MainActivity.this, "/fav/one");
+                    Fav.add(MainActivity.this, "/fav/two");
+                    Fav.add(MainActivity.this, "/fav/one");      // 重复加不应变两条
+                    // 只数 /fav/ 开头的：设备上原本可能已经有别的收藏
+                    int fvN = 0;
+                    for (String p : Fav.load(MainActivity.this)) if (p.startsWith("/fav/")) fvN++;
+                    boolean fv = Fav.has(MainActivity.this, "/fav/one")
+                            && Fav.has(MainActivity.this, "/fav/two") && fvN == 2;
+                    Fav.remove(MainActivity.this, "/fav/one");
+                    fv = fv && !Fav.has(MainActivity.this, "/fav/one")
+                            && Fav.has(MainActivity.this, "/fav/two");
+                    Fav.remove(MainActivity.this, "/fav/two");
+                    sb.append("fav add2 dup1 remove1 ok=").append(fv).append('\n');
+                    if (!fv) bad++;
+
+                    // 12. 到顶判定：内部存储与外部卡根算顶，它们的子目录不算
+                    boolean top1 = isStorageTop(Environment.getExternalStorageDirectory());
+                    boolean top2 = !isStorageTop(new File(base, "src"));
+                    boolean top3 = !isStorageTop(new File("/storage/emulated/0/Download"));
+                    sb.append("top root=").append(top1).append(" child=").append(top2)
+                      .append(" deep=").append(top3).append('\n');
+                    if (!top1 || !top2 || !top3) bad++;
+
+                    // 13. 回收站清空
                     Trash.clear();
                     sb.append("trash cleared exists=").append(Trash.dir().exists()).append('\n');
                     if (Trash.dir().exists()) bad++;
@@ -2458,9 +2699,10 @@ public class MainActivity extends Activity {
     private void onBack() {
         if (inSearch) { exitSearch(true); return; }
         if (selecting) { exitSelect(); return; }
-        if (cur != null && cur.getParentFile() != null) {
+        // 到卷根就退出应用；不再往 /storage、/ 这种系统目录上爬，那看着像卡在空目录里
+        if (!atTop()) {
             File p = cur.getParentFile();
-            if (p.canRead()) { open(p); return; }
+            if (p != null && p.canRead()) { open(p); return; }
         }
         finish();
     }

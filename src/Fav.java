@@ -57,4 +57,14 @@ public final class Fav {
         list.remove(path);
         store(c, list);
     }
+
+    /** 加一项。已经有了就不重复加，顺序按用户加的先后。 */
+    public static void add(Context c, String path) {
+        if (path == null || path.length() == 0) return;
+        ArrayList<String> list = load(c);
+        if (!list.contains(path)) {
+            list.add(path);
+            store(c, list);
+        }
+    }
 }

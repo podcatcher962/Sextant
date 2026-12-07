@@ -50,6 +50,8 @@ public class EntryAdapter extends BaseAdapter {
                 }
             };
     private final HashSet<String> pending = new HashSet<String>();
+    /** 已收藏的路径，用来在第二行开头画一颗星。由主界面统一喂进来。 */
+    private final HashSet<String> favs = new HashSet<String>();
     private static final ExecutorService pool = Executors.newFixedThreadPool(2);
     private final Handler ui = new Handler(Looper.getMainLooper());
 
@@ -68,6 +70,12 @@ public class EntryAdapter extends BaseAdapter {
         if (s != null) sel.addAll(s);
         selecting = on;
         notifyDataSetChanged();
+    }
+
+    /** 收藏集合变了就重画，列表里已收藏的那几行会多一颗星。 */
+    public void setFavs(java.util.Set<String> s) {
+        favs.clear();
+        if (s != null) favs.addAll(s);
     }
 
     @Override public int getCount() { return data.size(); }
@@ -109,6 +117,7 @@ public class EntryAdapter extends BaseAdapter {
         if (when.length() > 0) meta = meta + " · " + when;
         // 搜索结果把位置放最前，比大小和时间有用
         if (e.sub != null && e.sub.length() > 0) meta = e.sub + "  ·  " + meta;
+        if (favs.contains(e.path())) meta = "★  " + meta;
         row.meta.setText(meta);
 
         if (selecting) {

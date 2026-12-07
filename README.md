@@ -24,7 +24,12 @@
 - **复制 / 移动 / 粘贴**：选中后复制或剪下，进到目标目录从底下的提示条粘贴；
   同名问一句「都留 / 覆盖 / 跳过」，整批带进度、可随时取消
 - **回收站**：删除先进回收站，7 天内可还原，也能彻底删或一键清空
-- **收藏夹**：常用目录钉住，菜单里一点就跳过去
+- **收藏夹**：长按选中后 `⋮ → 收藏到收藏夹`，文件和文件夹都能收；已收藏的列表第二行开头带 ★，
+  `⋮ → 收藏夹` 里一点就跳过去（文件则照常打开）
+- **返回上层记得位置**：从子目录退回来会停在刚离开的那一项附近，切标签、退搜索也一样，
+  不会一下跳回列表开头
+- **到顶层不显示返回箭头**：在内部存储根或 SD 卡根上，左上不再有那个能点退出的箭头，
+  退出交给系统返回键，免得误触
 - **批量重命名**：规则里用 `{name}` `{n}` `{ext}`，输入时实时预览前三条结果
 - **压缩成 ZIP**：多选后打包，带进度
 - **图片缩略图**：列表里直接显示照片本身，滚得快也不卡
@@ -52,6 +57,27 @@
   ZIP 走的是 PKWARE 传统加密（ZipCrypto），按中央目录自己解，不依赖系统库
 
 ## 版本记录
+
+### 1.4.1（2026-12-08）
+
+按小红书上的三条反馈改的，另外补了一处许可文件的漏。
+
+- **返回上层不再跳回开头**：每个目录记住停留的滚动位置；从子目录退回时优先把刚离开的那一项
+  滚到可见处，再退而用记忆的位置。切标签页、退出搜索同样还原
+- **到顶层去掉返回箭头**：内部存储根 / SD 卡根上左上只剩标题，不再有一个点了就退出的箭头；
+  非顶层仍保留，用来回上一级。系统返回键在顶层退出应用，跟夜车厢一致
+- **收藏补齐**：长按多选后 `⋮` 里有「收藏到收藏夹 / 从收藏夹移出」，文件和文件夹都支持；
+  列表第二行开头显示 ★；收藏夹里点文件直接打开，点文件夹进去；原文件不在了会提示并自动清掉
+- **APK 里补上 `assets/LICENSE`**：此前 README 写了但包里没有，现在解包就能看到
+  `Copyright (c) 2026 Lanlan Eternal`
+
+**本版实测**（Redmi K80 至尊版 / Android 15）
+
+- 文件操作自测 **13 项 ALL PASS**（`--ez ztest true`）：原 12 项之外，
+  新增 `fav add2 dup1 remove1 ok=true`、`top root=true child=true deep=true`
+- 位置记忆：`--ez backpos true --ei at 6` → `kid=4 got=2 ok=true`（改之前是 0）
+- 收藏星标：`--ez favadd true` → `favadd n=3 stored=3`，截图确认前三行第二行出现 ★
+- 体积 828,257 B（809 KB），比 1.4.0 多 4.1 KB（新代码 + 1 KB 的 LICENSE）
 
 ### 1.4.0（2026-12-07）
 
@@ -264,9 +290,19 @@ adb shell am start -n cn.lanlan.sextant/.MainActivity --es page net \
 # 压缩包：--ez selftest true 会自己解压到 _selftest_out 并把结果写进 logcat
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip \
   --es path /sdcard/Download/x.zip --ez selftest true
-# 文件操作自测：复制、同名冲突、移动、回收站收进与还原、压缩、改名规则
+# 文件操作自测：复制、同名冲突、移动、回收站收进与还原、压缩、改名规则、
+# 收藏增删与去重、到顶判定
 # 结果同样写 SextantSelfTest，最后一行是 ALL PASS 或 FAIL n
 adb shell am start -n cn.lanlan.sextant/.MainActivity --ez ztest true
+# 位置记忆：滚到第 6 项、钻进最近的子目录、再返回，日志里看 got 是不是落回那一项附近
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/我的文件 \
+  --ez backpos true --ei at 6
+# 收藏：把当前目录前三项收进收藏夹（看行上的 ★），或直接弹出收藏夹
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/我的文件 --ez favadd true
+adb shell am start -n cn.lanlan.sextant/.MainActivity --ez favlist true
+# 解压走正式那条路：密码不对会弹「密码不对」，对了才有「解压完成」
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip \
+  --es path /sdcard/x.zip --es pass 你的密码 --ez exttest true
 # 外观三档：dark / light / auto
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es theme dark
 # 回收站页；或者塞几项进去再看
