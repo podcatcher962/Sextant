@@ -195,7 +195,7 @@ public class InfoActivity extends Activity {
         c.addView(addr);
 
         c.addView(head(L.t("联网", "Network")));
-        c.addView(body(L.t("不联网也能用：本地浏览、搜索、改名、压缩包全部离线。", "Works fully offline: browsing, search, rename and archives never touch the network. ")
+        c.addView(body(L.t("不联网也能用：浏览、搜索、复制移动、回收站、改名、压缩包、缩略图全部离线。", "Works fully offline: browsing, search, copy and move, the recycle bin, rename, archives and thumbnails. ")
                 + L.t("会发请求的只有两处——你自己添加并点进去的网络存储，以及你按「检查更新」时", "Only two things ever go out — network storage you added and opened yourself, and ")
                 + L.t("向 GitHub 读一次公开版本号（8 秒超时，不带设备标识）。", "one public version check on GitHub when you tap Update (8s timeout, no device ID). ")
                 + L.t("除此之外不上传、不收集、无广告。", "Nothing else is uploaded, collected or advertised.")));
