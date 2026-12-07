@@ -217,8 +217,17 @@ public class InfoActivity extends Activity {
                 + L.t("都不用事先告知作者。官方构建只在本仓库的 Releases 发布；其它账号下的同名项目", "including shipping your own edition — with no need to ask first. Official builds are published ")
                 + L.t("由各自的作者维护，版本号与构建也由他们决定。", "only in this repository’s Releases; same-named projects under other accounts are maintained by their own authors, with their own version numbers and builds.")));
 
-        // 许可节就是三段：MIT 版权行、一句「欢迎 fork」、© 落款。
-        // 英文原文不再单独排一遍——上面那段在英文界面里本来就是英文。
+        // MIT 唯一的硬条件就是留署名，这句得明说：走过 fork、改名、二次打包三种情况
+        c.addView(body(L.t("MIT 只有一条硬性条件：保留署名。副本、改过的版本、装进别的产品里再分发，",
+                "MIT has exactly one hard condition: keep the attribution. Copies, modified builds, ")
+                + L.t("都得留着上面那行「Copyright (c) 2026 Lanlan Eternal」和这段许可文本；",
+                      "and builds shipped inside another product all have to keep the copyright line ")
+                + L.t("功能随便改、换个名字另发一版也行，但不能把作者改成别人再声称原创。",
+                      "above and this license text. Change the features, ship it under another name — ")
+                + L.t("", "just do not drop the author and claim it as your own.")));
+
+        // 许可节四段：MIT 版权行 → 欢迎 fork → 保留署名 → 落款。
+        // 英文原文不再单独排一遍——上面那些在英文界面里本来就是英文。
 
         Button more = button(L.t("完整许可与免责", "Full license & disclaimer"), false);
         more.setOnClickListener(new View.OnClickListener() {
