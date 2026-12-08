@@ -96,6 +96,31 @@ choice is remembered; the first launch follows the system language. Three appear
 
 ## Version history
 
+### 1.6.2 (2026-12-08)
+
+**About → My other apps: the ones you don't have now lead somewhere.**
+
+Previously an installed app got an Open button and the rest were grey text with no way
+forward. Now the rest carry a Get button that opens the tools page in your browser, where
+each app has a description and a download.
+
+Not linking straight to an installer for two reasons: the asset name carries the version,
+so a single bump breaks the link; and dropping someone onto a bare APK is easier to install
+by mistake than reading one paragraph first. The names are no longer dimmed either — the
+button already says what the state is, and dimming the label only makes the row look dead.
+
+**Send to PC now says who does the work.** That one is LanSplice's job: Sextant only hands
+the file over through a standard Android share; connecting, pairing and transferring all
+happen inside LanSplice, so it has to be installed on both the phone and the PC, paired once
+on the same router. Skipping it is fine — share a folder on the PC, add it as SMB under
+Network storage and upload straight from here; that part is built in. This is now written
+up under Help → Not installed yet.
+
+**Measured**: 861,025 B APK, versionCode 16002, 14 self-test checks still ending in
+`ALL PASS`. Ran the About page with `--ez missing true` on a machine that has all four
+apps, and all four rows showed Get; the same address opened in the browser through a
+system intent and loaded the tools page.
+
 ### 1.6.1 (2026-12-08)
 
 **Fixes a crash in 1.6.0: tapping the ⋮ overflow button closed the app.**

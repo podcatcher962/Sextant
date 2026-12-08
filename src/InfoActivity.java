@@ -144,9 +144,14 @@ public class InfoActivity extends Activity {
 
     // ---------------------------------------------------------------- 关于
 
-    /** 关于页里的「我的其他软件」一行：装了右边给个「打开」，没装只留名字（不写地址）。 */
+    /** 关于页里的「我的其他软件」一行：装了右边给「打开」，没装给「获取」。
+     *
+     * 「获取」只打开软件集首页，不链具体安装包：安装包名带版本号，改一次就 404；
+     * 而且直接把人丢到一个 APK 文件上，比先看到说明页容易误装。地址写死在 SITE_URL，
+     * 过 {@link #open(String)} 的白名单，不接受外部传参。
+     */
     private void addOwnApp(LinearLayout c, LanlanApps.App a, String what) {
-        boolean on = LanlanApps.installed(this, a);
+        boolean on = installedIn(a);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -157,7 +162,8 @@ public class InfoActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(a.label() + "　" + what);
         t.setTextSize(14f);
-        t.setTextColor(on ? Ui.INK : Ui.DIM);
+        // 有无都正常色：右侧按钮已经说明了状态，把名字压暗反而像这行不能用
+        t.setTextColor(Ui.INK);
         row.addView(t, new LinearLayout.LayoutParams(0, WC, 1f));
 
         if (on) {
@@ -165,12 +171,33 @@ public class InfoActivity extends Activity {
             go.setText(L.t("打开", "Open"));
             go.setTextSize(13f);
             go.setTextColor(Ui.ACCENT);
-            go.setPadding(dp(12), dp(6), dp(2), dp(6));
+            go.setPadding(dp(16), dp(10), dp(2), dp(10));
             go.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { openOwn(a); }
             });
             row.addView(go);
+        } else {
+            TextView get = new TextView(this);
+            get.setText(L.t("获取", "Get"));
+            get.setTextSize(13f);
+            get.setTextColor(Ui.ACCENT);
+            get.setPadding(dp(16), dp(10), dp(2), dp(10));
+            get.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { open(SITE_URL); }
+            });
+            row.addView(get);
         }
+    }
+
+    /**
+     * 这台手机上有没有这个程序。
+     *
+     * 只为验证空态留了一个 adb 开关：{@code --ez missing true} 一律当作没装，
+     * 用来在四件都装齐的机器上看「获取」那一列长什么样。界面正常打开时不传这个参数。
+     */
+    private boolean installedIn(LanlanApps.App a) {
+        if (getIntent() != null && getIntent().getBooleanExtra("missing", false)) return false;
+        return LanlanApps.installed(this, a);
     }
 
     /** 从关于页跳进另一个自家程序。显式包名，不靠隐式匹配。 */
@@ -248,20 +275,31 @@ public class InfoActivity extends Activity {
 
         c.addView(hair());
 
-        // 写软件的人不止写了这一个。装了就能从这里直接开，没装只留名字：
-        // 不写下载地址——地址会过期，写在界面里也像在拉客。
+        // 写软件的人不止写了这一个。装了直接开，没装给「获取」引到软件集首页——
+        // 界面上仍然不印任何安装包地址（地址会过期，也不该在别人的界面里拉客）。
         c.addView(head(L.t("我的其他软件", "My other apps")));
         addOwnApp(c, LanlanApps.LANSPLICE, L.t("手机与电脑直传", "Phone → PC transfer"));
         addOwnApp(c, LanlanApps.YECHE, L.t("长录音播放器", "Long-recording player"));
         addOwnApp(c, LanlanApps.MOYIN, L.t("电子书阅读器", "E-book reader"));
         addOwnApp(c, LanlanApps.YANZHA, L.t("录音转文字", "Speech to text"));
-        TextView ownNote = body(L.t("都是一个人写的，各管一件事。装在手机上的，右边可以直接打开；"
-                + "没装的，按名字在应用商店或发布页找找看。",
-                "All written by the same person, each doing one thing. Installed ones open from "
-                + "the right; the rest you can look up by name."));
+        TextView ownNote = body(L.t("都是一个人写的，各管一件事。装了的右边可以直接打开；"
+                + "没装的点「获取」，会用浏览器打开我的小工具页面，在那里下载。",
+                "All written by the same person, each doing one thing. Installed ones open from the "
+                + "right; the rest show a Get button that opens my tools page in your browser."));
         ownNote.setTextColor(Ui.DIM);
         ownNote.setTextSize(12.5f);
-        c.addView(ownNote);
+        LinearLayout.LayoutParams onp = new LinearLayout.LayoutParams(MP, WC);
+        onp.topMargin = dp(12);
+        c.addView(ownNote, onp);
+
+        TextView riskNote = body(L.t("从浏览器装包时，系统会提示一次「来源未知」，这是所有非商店安装都有的提示，不是这个包有问题。",
+                "Android warns once that the source is unknown when you install from a browser. "
+                + "That warning appears for every app installed outside a store."));
+        riskNote.setTextColor(Ui.DIM);
+        riskNote.setTextSize(12.5f);
+        LinearLayout.LayoutParams rnp = new LinearLayout.LayoutParams(MP, WC);
+        rnp.topMargin = dp(4);
+        c.addView(riskNote, rnp);
 
         c.addView(hair());
 
@@ -468,6 +506,13 @@ public class InfoActivity extends Activity {
                 + L.t("老版本没有接收入口，硬塞过去只会打开一个空界面。", "Older builds have no way in, and forcing it would just open an empty screen.")));
         c.addView(body(L.t("第一次从 Sextant 拉起另一个程序时，小米这类系统会问一句「是否允许」，", "The first time Sextant launches another app, MIUI-style systems ask for permission once — ")
                 + L.t("选「始终允许」，以后就不再问了。", "choose Always allow and it will not ask again.")));
+
+        c.addView(head(L.t("还没装的", "Not installed yet")));
+        c.addView(body(L.t("「关于」里这些名字后面会有「获取」，点一下用浏览器打开我的小工具页面，", "In About, names you don't have carry a Get button that opens my tools page in the browser, ")
+                + L.t("在那里下载。Sextant 自己不下载、不装包，装不装、装哪个版本都由你决定。", "where you download from. Sextant never fetches or installs anything itself.")));
+        c.addView(body(L.t("「发送到电脑」是 LanSplice 干的活：手机上的 LanSplice 和电脑上的 LanSplice 都要在，", "Send to PC is LanSplice's job: it needs LanSplice on the phone and on the PC, ")
+                + L.t("两边连过同一个路由器、配对过一次，才送得过去。不想装它也可以——电脑开一个共享文件夹，", "paired once on the same router. You can skip it: share a folder on the PC, ")
+                + L.t("在「网络存储」里添一个 SMB 地址，直接把文件传上去，这条是 Sextant 自己做的。", "add it as SMB under Network storage, and upload straight from here — that part is built in.")));
 
         c.addView(head(L.t("外观", "Appearance")));
         c.addView(body(L.t("「⋮」→ 外观，三档：跟随系统、浅色、深色。选了就记住，下次打开还是那个样子。", "⋮ → Theme gives three choices: follow system, light, dark. The pick is remembered across launches.")
