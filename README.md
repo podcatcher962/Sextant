@@ -1,406 +1,390 @@
 # Sextant
 
-安卓本地文件管理。纯原生 Java，界面不依赖任何第三方库，APK 约 805 KB
-（体积主要来自四个协议与解压库：jsch、jcifs-ng、junrar、slf4j-api）。
+**English** ｜ [简体中文](README.zh-CN.md)
 
-界面中英双语，首页顶栏右侧那个 `EN` / `中` 胶囊点一下就能换，选择会记住；
-第一次打开跟系统语言走。深浅色三档（跟随系统 / 浅色 / 深色），选了同样记得住。
+A local file manager for Android. Plain Java, no third-party UI libraries, APK around 805 KB
+(most of that is four protocol and archive jars: jsch, jcifs-ng, junrar, slf4j-api).
 
-> 名字取「六分仪」：航海时拿在手里、对着目标量出自己在哪的仪器。
-> 文件管理器干的也是这件事——先知道自己站在哪一层，再决定往哪走。
-> 中文名暂时空着，先用英文。
+The interface is bilingual — the `EN` / `中` pill on the right of the top bar switches it and the
+choice is remembered; the first launch follows the system language. Three appearance modes
+(follow system / light / dark), also remembered.
 
-## 现在能做什么
+> The name is the sextant: the instrument you hold up to measure where you are. A file manager does
+> the same thing — first find out which level you are standing on, then decide where to go.
+> No Chinese name yet; the English one will do.
 
-- 浏览内部存储，文件夹优先，可按名称 / 大小 / 时间 / 类型排序，正序倒序
-- **多标签页**：顶栏下面那一排，`+` 新开一页，点标签切页，`×` 关掉。
-  搬运文件时左边一页留在源目录、右边一页去目标目录，不用来回按返回。开的页记在本地
-- **存储分析**：哪个文件夹最占地方（前 12 名带比例条，点进去可以继续往下钻）、
-  最大的文件 Top 20、以及「重复文件」扫描 —— 同大小、同带头、同 SHA-256 才算重复，
-  一组可以留第一份把其余移进回收站
-- **校验和**：选中文件算 SHA-256，长按复制走。跟 `sha256sum` 对过，一字节不差
-- **内置查看器**：点图片就地看，双指缩放、双击放大、左右滑翻同目录的下一张；
-  文本文件按等宽字体显示，自动识别 UTF-8 / GBK，可选中、可复制全文
-- **复制 / 移动 / 粘贴**：选中后复制或剪下，进到目标目录从底下的提示条粘贴；
-  同名问一句「都留 / 覆盖 / 跳过」，整批带进度、可随时取消
-- **回收站**：删除先进回收站，7 天内可还原，也能彻底删或一键清空
-- **收藏夹**：长按选中后 `⋮ → 收藏到收藏夹`，文件和文件夹都能收；已收藏的列表第二行开头带 ★，
-  `⋮ → 收藏夹` 里一点就跳过去（文件则照常打开）
-- **返回上层记得位置**：从子目录退回来会停在刚离开的那一项附近，切标签、退搜索也一样，
-  不会一下跳回列表开头
-- **到顶层不显示返回箭头**：在内部存储根或 SD 卡根上，左上不再有那个能点退出的箭头，
-  退出交给系统返回键，免得误触
-- **批量重命名**：规则里用 `{name}` `{n}` `{ext}`，输入时实时预览前三条结果
-- **压缩成 ZIP**：多选后打包，带进度
-- **图片缩略图**：列表里直接显示照片本身，滚得快也不卡
-- **用其他应用打开**：列出所有能处理这个文件的应用并带图标，自家那三个排在最前
-- **面包屑路径可点**：标题下面那行，每一节都能点，点哪节跳哪层，不用一级级按返回
-- **搜索**：在当前文件夹里连子文件夹一起找文件名，边打边出结果，结果第二行标出它藏在哪个子目录；
-  搜索框右边那个「当前 / 全部存储」胶囊一点，范围就换成整个内部存储
-- **属性**：名称、类型、位置、大小、修改时间、读写权限；文件夹的大小递归统计
-- 打开文件（交给系统里能处理它的应用）、分享（单个或批量）
-- 重命名（只选中主名，扩展名留着）、删除、新建文件夹
-- 长按进多选，批量复制 / 移动 / 改名 / 分享 / 删除
-- **中英双语**：所有界面文字、菜单、对话框、错误提示、使用说明、关于、免责全部两套，
-  首页顶栏一键切换，不用去系统设置改语言
-- **深色主题**：跟随系统 / 浅色 / 深色三档，选了记得住；图标和分类色块跟着换，不是简单反色
-- 隐藏文件默认不显示，菜单里可以打开
-- 图标全部现画：文件夹是夹子，文件按扩展名给底色（文档红、图片绿、音频橙、视频紫、压缩包棕）
-- **使用说明、免责与许可、关于**：应用内独立页面，不是一行 toast
-- **关于页带检查更新**：按下时才向 `api.github.com` 发一次 GET，8 秒超时，
-  带 `User-Agent: Sextant/<版本>`；版本不同就说去官方页面拿，一样就说已是最新
-- **网络存储**：SMB / WebDAV / FTP / SFTP 四种，列表、下载、上传、新建文件夹、
-  改名、删除都能用，和本地一套操作手感。账号密码只存本机
-- **压缩包**：点 `.zip` / `.rar` 直接看里面有什么，不用先解压；能解压到同名文件夹，
-  带 `../` 的条目会被挡掉
-- **带密码的压缩包**：碰到加密的 ZIP / RAR 会问一次密码，密码只留在本机内存里。
-  ZIP 走的是 PKWARE 传统加密（ZipCrypto），按中央目录自己解，不依赖系统库
+## What it does
 
-## 版本记录
+- Browse internal storage, folders first, sorted by name / size / date / type, ascending or
+  descending
+- **History**: folders you open are kept in a list, most recent first (up to 40), reachable from
+  `⋮ → History` — one tap jumps back, and Clear history in the same dialog wipes it
+- **Sorting is remembered per folder**: change it in one folder and only that folder keeps it;
+  folders you never touched follow whatever you used last. Stored on the device, so it survives
+  closing the app or rebooting the phone
+- **Tabs**: the row under the top bar. `+` opens a page, tap to switch, `×` closes, long-press for
+  "keep only this one". Open pages are remembered locally
+- **Storage analysis**: which folder takes the most space (top 12 with proportion bars, tap to drill
+  down), the 20 largest files, and a duplicate scan — same size, same leading 64 KB, same SHA-256,
+  three filters before anything is called a duplicate. Keep the first copy, send the rest to the
+  recycle bin
+- **Checksums**: SHA-256 for selected files, matches `sha256sum` byte for byte
+- **Built-in viewer**: images open in place with pinch zoom, double-tap zoom and swipe to the next
+  one in the same folder; text files show in a monospaced font, UTF-8 or GBK detected, selectable
+  and copyable
+- **Copy / move / paste**: select, copy or cut, then paste from the bar at the bottom of any folder.
+  On a name clash it asks keep both / overwrite / skip. The whole batch shows progress and can be
+  cancelled
+- **Recycle bin**: deletes go to the bin first, restorable for 7 days, with delete-forever and empty
+- **Favourites**: long-press to select, then `⋮ → Add to favourites`; files and folders both work.
+  Favourited rows carry a ★ at the start of their second line, and `⋮ → Favourites` jumps straight
+  there (a file opens as usual)
+- **Back remembers where you were**: coming out of a subfolder lands on the item you just left; the
+  same for switching tabs and leaving search. No jump back to the top of the list
+- **No back arrow at the top level**: at internal-storage root or SD-card root the top-left arrow is
+  gone, so a stray tap cannot close the app — leaving is the system back key
+- **Batch rename**: `{name}` `{n}` `{ext}` in the rule, with a live preview of the first three
+  results
+- **Zip to archive**: multi-select and pack, with progress
+- **Thumbnails**: photos show up in the list, fast scrolling stays smooth
+- **Open with**: lists every app that can handle the file, with icons, its own viewers first
+- **Tappable breadcrumb**: every segment of the path line under the title jumps to that level
+- **Search**: file names in the current folder and its subfolders, results as you type, each result
+  showing which subfolder it hides in. The "current / all storage" pill next to the box widens the
+  scope to the whole internal storage
+- **Properties**: name, type, location, size, modified time, permissions; folder size counted
+  recursively
+- Open a file in another app, share one or many, rename (main name only, extension kept), delete,
+  new folder
+- Long-press for multi-select, then copy / move / rename / share / delete in bulk
+- **Bilingual**: every string — interface, menus, dialogs, error messages, help, about, terms —
+  exists twice, switched from the top bar without touching the system language
+- **Dark theme**: follow system / light / dark, remembered; icons and type colours change with it,
+  not a plain inversion
+- Hidden files are off by default, switchable from the menu
+- All icons are drawn in code: folders look like folders, files take a colour by extension
+  (documents red, images green, audio orange, video purple, archives brown)
+- **Help, Terms & license, About** are real pages inside the app, not a toast
+- **About has a real update check**: one GET to `api.github.com` only when you tap it, 8 s timeout,
+  `User-Agent: Sextant/<version>`. Different version means "go get it from the official page";
+  same means "already the latest"
+- **Network storage**: SMB / WebDAV / FTP / SFTP — list, download, upload, new folder, rename,
+  delete, with the same feel as local. Credentials stay on the device
+- **Archives**: tap a `.zip` / `.rar` to look inside without extracting; extract to a folder of the
+  same name; entries containing `../` are refused
+- **Password-protected archives**: encrypted ZIP / RAR ask once, the password stays in memory only.
+  ZIP goes through PKWARE traditional encryption (ZipCrypto), parsed from the central directory
+  instead of relying on the system library
 
-### 1.4.2（2026-12-08）
+## Version history
 
-只动关于页和仓库，不改功能。
+### 1.4.3 (2026-12-08)
 
-- **关于页「许可」四段，不再中英各排一遍**：MIT 版权行 → 欢迎 fork → **保留署名** → 落款。
-  其中「保留署名」是新写明的一段：MIT 唯一的硬条件就是留署名，副本、改过的版本、
-  二次打包都得带着 `Copyright (c) 2026 Lanlan Eternal`，可以换名字另发，但不能改成别人的名字声称原创
-- **落款看得清了**：`© 永远的兰兰` 之前用最暗的那级灰，深色主题下几乎糊进背景；
-  改成和正文同色。MIT 只有一条硬性条件就是留署名，不该把它藏在角落
-- **仓库里两处清理**：`tools/SmbProbe.java` 里写死的局域网地址改成占位示例；
-  出宣传片的脚本（带本机绝对路径）不再进公开仓库，留在本地
+**Each folder now remembers its own sorting, plus a history list of folders you have opened.** What 1.4.1 fixed was "where this screen was
+scrolled to"; sorting itself was never stored, so restarting the app went back to name, ascending.
+That gap is what this release closes.
 
-**本版实测**（Redmi K80 至尊版 / Android 15）
+- **Sorting is persisted** — `SharedPreferences` holds `mode|ascending` per path, written the moment
+  you change it
+- **Per folder, not global**: set Download to by date, newest first, and 我的文件 stays by name,
+  ascending. A folder you never configured follows the last setting you used
+- **Help → Browsing** gained a paragraph that spells this out
+- **History**: opened folders stored locally in recency order (up to 40, de-duplicated, a revisit
+  moves to the front); `⋮ → History` lists them and one tap jumps there; Clear history sits in the
+  same dialog; a folder that no longer exists is reported and dropped
+- **Self-test**: `--es sort 2 --ez asc false` sets and stores a sort, `--ez sortdbg true` logs what
+  was read to `SextantSort`; `--ez hist true` opens the history dialog, `--ez histclear true`
+  empties it first
 
-- 关于页浅色 / 深色各一张：许可节只剩 MIT 版权行 + 一段话 + 落款，没有重复段
-- 体积 828,257 B，与 1.4.1 一字节不差——删掉的是重复引用，那句英文本来就在 `L.t` 里
+Measured (Redmi K80 Ultra / Android 15): Download set to date-descending, force-stopped, reopened →
+`dir=…/Download mode=2 asc=false src=dir`; a folder never configured → `mode=2 asc=false
+src=default`; after changing 我的文件 back to name-ascending, Download still reported `mode=2
+asc=false src=dir`.
 
-### 1.4.1（2026-12-08）
+APK 828,257 B. **Note**: 1.4.1, 1.4.2 and 1.4.3 are all exactly the same size — not because nothing
+changed. The dex did grow (1,739,312 → 1,740,352 bytes); apksigner pads its signing block to 4 KB
+alignment, which swallows small deltas.
 
-按小红书上的三条反馈改的，另外补了一处许可文件的漏。
+### 1.4.2 (2026-12-08)
 
-- **返回上层不再跳回开头**：每个目录记住停留的滚动位置；从子目录退回时优先把刚离开的那一项
-  滚到可见处，再退而用记忆的位置。切标签页、退出搜索同样还原
-- **到顶层去掉返回箭头**：内部存储根 / SD 卡根上左上只剩标题，不再有一个点了就退出的箭头；
-  非顶层仍保留，用来回上一级。系统返回键在顶层退出应用，跟夜车厢一致
-- **收藏补齐**：长按多选后 `⋮` 里有「收藏到收藏夹 / 从收藏夹移出」，文件和文件夹都支持；
-  列表第二行开头显示 ★；收藏夹里点文件直接打开，点文件夹进去；原文件不在了会提示并自动清掉
-- **APK 里补上 `assets/LICENSE`**：此前 README 写了但包里没有，现在解包就能看到
-  `Copyright (c) 2026 Lanlan Eternal`
+About page and repository only, no functional change.
 
-**本版实测**（Redmi K80 至尊版 / Android 15）
+- **The licence section is four paragraphs now, and no longer written twice** — MIT copyright line,
+  welcome to fork, **keep the attribution**, signature. The attribution paragraph is new: MIT has
+  exactly one hard condition, and copies, modified builds and repackaged distributions all have to
+  carry `Copyright (c) 2026 Lanlan Eternal`; renaming and shipping your own edition is fine,
+  claiming someone else wrote it is not
+- **The signature is readable**: `© 永远的兰兰` used the dimmest grey and nearly dissolved into the
+  dark theme; it now matches body text
+- **Two repository clean-ups**: the hard-coded LAN address in `tools/SmbProbe.java` became a
+  placeholder; the promo-video script (which carried an absolute local path) left the public
+  repository
 
-- 文件操作自测 **13 项 ALL PASS**（`--ez ztest true`）：原 12 项之外，
-  新增 `fav add2 dup1 remove1 ok=true`、`top root=true child=true deep=true`
-- 位置记忆：`--ez backpos true --ei at 6` → `kid=4 got=2 ok=true`（改之前是 0）
-- 收藏星标：`--ez favadd true` → `favadd n=3 stored=3`，截图确认前三行第二行出现 ★
-- 体积 828,257 B（809 KB），比 1.4.0 多 4.1 KB（新代码 + 1 KB 的 LICENSE）
+Measured (Redmi K80 Ultra / Android 15): light and dark screenshots of About → Licence, four
+paragraphs, no duplicate. APK 828,257 B, the same size as 1.4.1 — the signing block pads to 4 KB
+alignment, so a small change of that order is invisible in the total.
 
-### 1.4.0（2026-12-07）
+### 1.4.1 (2026-12-08)
 
-按「别人有、我们没有」的清单补了一轮，都是日常真会用到的东西：
+Three pieces of feedback from social media, plus one missing licence file.
 
-- **多标签页**：顶栏下面一条，`+` 开新页，点切页，`×` 关页，长按可以「只留这一页」；
-  关闭的开着的页记进本地，下次打开还是那几页
-- **存储分析**：递归统计，前三名数字是总大小 / 文件数 / 文件夹数，下面是占比条，
-  点文件夹往下钻、返回键退一层；带「停止」
-- **重复文件**：三道筛（大小 → 头 64 KB → 整份 SHA-256），按浪费空间排序；
-  一组里可以「留第一份、其余进回收站」，进的是回收站不是直接删
-- **校验和**：SHA-256，一次最多 8 个文件，结果可全选复制
-- **内置查看器**：图片按屏幕降采样解码（4000×3000 不会 OOM）、读 EXIF 方向自动转正、
-  双指缩放、双击放大、左右滑翻页；文本 UTF-8 严格解失败自动退 GBK，最长显示 2 MB
-- **跨目录全局搜索**：搜索框右边的范围胶囊，从「当前」切到「全部存储」，最多列 900 条
-- **带密码的 ZIP / RAR**：加密 ZIP 自己按中央目录解（Android 的 `java.util.zip.ZipFile`
-  一见加密标志就整包拒绝：`invalid CEN header (encrypted entry)`），RAR 交给 junrar
+- **Going back no longer jumps to the top**: each folder remembers where the list was standing; when
+  you come out of a subfolder it first scrolls the item you just left into view, then falls back to
+  the remembered position. Switching tabs and leaving search restore the same way
+- **No back arrow at the top level**: at internal-storage root or SD-card root the top left is just
+  the title. Other levels keep it, for going up one. The system back key leaves the app
+- **Favourites completed**: `⋮` in multi-select has Add to / Remove from favourites for files and
+  folders; favourited rows show ★; tapping a file in the list of favourites opens it, tapping a
+  folder goes in; a missing original is reported and cleaned up
+- **`assets/LICENSE` added to the APK**: the README claimed it for a while, the package never had it
 
-**本版实测**（Redmi K80 至尊版 / Android 15）
+Measured: file-operation self-test **13 items ALL PASS**; position memory
+`--ez backpos true --ei at 6` → `kid=4 got=2 ok=true` (0 before the fix); favourites
+`favadd n=3 stored=3` with ★ visible on the first three rows; APK 828,257 B, 4.1 KB more than 1.4.0.
 
-- 文件操作自测 **12 项 ALL PASS**（`--ez ztest true`）：
-  `copy files=3` / `冲突 dup=1 files=6` / `move moved=true` / `回收站 in=1 gone=true → restore=1 back=true` /
-  `zip entries=5/5` / `expand=旅行_7.jpg` / `sha256 len=64 same=true diff=true` /
-  `dups groups=1 files=2` / `analyze files=3 bytes=60001 sum=60001` / `tabs ok=true` / `清空 exists=false`
-- 加密 ZIP（自己造的 ZipCrypto 包，300 KB 二进制 + 中文名）：`listed=2 out=2 files=2 bytes=300040`
-- 加密 RAR（WinRAR `-p`）：`listed=2 out=2 bytes=300040`；无密码 RAR：`listed=1 out=1`
-- 明文 ZIP 回归：`listed=2 out=2 bytes=300040`
-- SHA-256 与设备自带 `sha256sum` 逐位一致
-- 全盘存储分析：**284 GB / 63,935 个文件 / 105 个文件夹**，约 50 秒，无 OOM
-- 重复文件（扫 Download）：**62 组 / 可腾出 271 MB**，最大一组是 70 MB 的 apk 两份
-- 体积 824,161 B（804.8 KB），比 1.3.0 多 24.7 KB，没加任何新的第三方库
+### 1.4.0 (2026-12-07)
 
-### 1.3.0（2026-12-07）
+A round of "others have it, we do not", all of it everyday stuff:
 
-把「能看」补成「能干活的」。
+- **Tabs** under the top bar, remembered across launches
+- **Storage analysis**: recursive totals, proportion bars, drill down, with a stop button
+- **Duplicate files**: three filters (size → leading 64 KB → full SHA-256), sorted by wasted space;
+  keep the first, the rest go to the recycle bin rather than being deleted
+- **Checksums**: SHA-256, up to 8 files at a time, copy the whole result
+- **Built-in viewer**: downsampled decoding (4000×3000 does not OOM), EXIF rotation, pinch and
+  double-tap zoom, swipe paging; text falls back to GBK when UTF-8 fails, up to 2 MB
+- **Global search**: the scope pill switches from current folder to the whole storage, up to 900
+  results
+- **Password-protected ZIP / RAR**: `java.util.zip.ZipFile` rejects an encrypted archive outright, so
+  the central directory is parsed by hand for ZipCrypto; RAR goes through junrar
 
-- **复制 / 移动 / 粘贴**：多选底栏最左两个。复制或剪下之后，屏幕底下浮出一条
-  提示（`已复制 3 项` + `粘贴到此处` + `×`），进任何目录都还在。
-  同名不问不行：目标里已有同名的先问「两份都留 / 覆盖 / 跳过」。
-  整批带进度条，随时可取消；同分区走 rename，瞬间完成不占第二份空间
-- **回收站**：删除改为搬进 `/sdcard/.sextant_trash`，索引记原路径和删除时间。
-  独立页面可逐项还原 / 彻底删 / 清空，过 7 天自动清。
-  真要一次删干净走「更多 → 彻底删除」
-- **收藏夹**：`⋮ → 收藏这个文件夹`，「⋮ → 收藏夹」里列出来，点一下跳过去
-- **深色主题**：跟随系统 / 浅色 / 深色三档，选完记在本地。配色是单独一套
-  （背景 `#121418`、文字 `#E6E9EE`），文件夹图标、类型色块、勾选圈都跟着换。
-  弹窗按深浅套不同系统主题，不会出现「白底浅灰字」
-- **批量重命名**：`{name}` 原名、`{n}` 序号、`{ext}` 扩展名，输入时实时预览前三条
-- **压缩成 ZIP**：多选打包，默认名取当前目录名，带进度与取消
-- **图片缩略图**：128px 降采样解码，两个线程的池子，最多缓存 120 张
-- **用其他应用打开**：露出真实应用列表（图标 + 名字），自家那几个置顶并带 `·` 标记
-- 新增 `<queries>` 声明，Android 11 起不声明的话应用列表只剩自己
-- 顺手修：`forceDarkAllowed=false`，系统深色模式下不再把浅色界面反成一半
+Measured: 12-item self-test ALL PASS; encrypted ZIP (300 KB binary, Chinese name) 2 files / 300,040
+bytes; encrypted RAR via WinRAR `-p` fully extracted; whole-storage analysis 284 GB / 63,935 files in
+about 50 s with no OOM; duplicates in Download: 62 groups, 271 MB reclaimable.
 
-本版实测（真机 Redmi K80 至尊版，Android 15）：
+### 1.3.0 (2026-12-07)
 
-| 项 | 结果 |
+From "can look" to "can work":
+
+- **Copy / move / paste** with a persistent paste bar, a keep-both / overwrite / skip question on
+  name clashes, progress and cancel; same-volume moves use rename, instant and no second copy
+- **Recycle bin** at `/sdcard/.sextant_trash`, index of original paths and times, per-item restore,
+  delete forever, empty, 7-day expiry
+- **Favourites** for folders, **dark theme** with its own palette (`#121418` / `#E6E9EE`), dialogs
+  following the theme so no white-on-grey text
+- **Batch rename**, **zip**, **thumbnails** (128 px, two-thread pool, 120 cached), **Open with** with
+  a real app list, plus the `<queries>` declaration Android 11 requires
+
+Measured: file operations ALL PASS, WebDAV and FTP add/change/delete all green, thirteen pages
+screenshotted in both themes, APK 746,337 B.
+
+### 1.2.0 (2026-12-06)
+
+Bilingual interface: every string in two languages, a language pill in the top bar, the choice in
+SharedPreferences, English dates as `Dec 6`.
+
+### 1.1.0 (2026-12-06)
+
+First release with network storage (SMB / WebDAV / FTP / SFTP) and archives (ZIP, RAR5 via junrar).
+SMB took three stacked fixes — jcifs-ng needs `new BaseConfiguration(true)`, Android ships a
+BouncyCastle provider without the asn1 package (157 classes cut out by constant-pool reference,
+`tools/make_bc_min.py`), and NTLMv2 needs MD4 which Android lacks (hence `Md4Digest` and a
+`MiniCrypto` that registers only MD4). APK grew by 53 KB, no new dependency beyond that.
+
+## Network policy
+
+Everything local works offline: browsing, search, rename, archives. Only two things ever go out —
+
+1. Network storage you added and opened yourself (which server, and when, is your call)
+2. One public version check on GitHub when you tap Check for updates — 8 s timeout, no device ID
+
+Nothing else is uploaded, collected or advertised; there is no analytics and no crash reporting.
+`AndroidManifest.xml` declares `INTERNET` and not even `ACCESS_NETWORK_STATE`.
+
+## License
+
+MIT, full text in [LICENSE](LICENSE). A copy also ships inside the APK as `assets/LICENSE`, so
+unpacking the package is enough to find it.
+
+Released under the MIT License. Forking, modifying and redistributing are all welcome — including
+shipping your own edition — with no need to ask first. Official builds are published only in this
+repository's Releases; same-named projects under other accounts are maintained by their own authors,
+with their own version numbers and builds.
+
+MIT has exactly one hard condition: keep the attribution. Copies, modified builds and builds shipped
+inside other products all have to keep the `Copyright (c) 2026 Lanlan Eternal` line and this licence
+text. Change the features, ship it under another name — just do not drop the author and claim it as
+your own.
+
+## Known limits (not skipped — Android says no)
+
+| Limit | Why |
 |---|---|
-| 文件操作自测 | `copy ok=1 files=3` / `conflict dup=1 files=6` / `move ok=1 moved=true` / `trash in=1 gone=true` / `restore=1 back=true` / `zip entries=5` / `expand=旅行_7.jpg` / `clear exists=false`，**ALL PASS** |
-| WebDAV | `list=3 mkdir=ok put=ok get=21B mv=ok verify=ok rm=ok` 全过 |
-| FTP | `list=4 mkdir=ok put=ok get=21B mv=ok verify=ok rm=ok` 全过 |
-| 界面 | 浅色 / 深色各截：首页、多选、回收站、网络存储、关于、帮助、打开方式、粘贴条，无错位与残留 |
-| 弹窗 | 深色下为深底浅字，浅色下为白底黑字；同名、批量改名、压缩、主题四个对话框逐一看过 |
-| 体积 | 746,337 B（728.8 KB），比 1.2.0 多 24.0 KB |
+| `/Android/data`, `/Android/obb` | Since Android 11 these stay unreadable even with all-files access; root only. ES and MT cannot get in either |
+| "All files access" | Granted by hand once on first launch. Fine for sideloading, no good for Google Play |
+| Credentials for network storage | Stored in plain text inside the app's private directory — unreadable by other apps, visible on a rooted phone. Not encrypted |
+| WinZip AES encrypted ZIP | Only PKWARE traditional encryption (ZipCrypto) is implemented. AES-marked `.zip` says so plainly instead of failing silently |
+| ZIP64 | Falls back to the system implementation at the zip64 marker, which means encrypted entries there are out of luck |
+| Recycle bin space | Lives in `.sextant_trash` on internal storage, same volume as the originals. On a nearly full phone, empty the bin first |
 
-体积涨的这 24 KB 全是新代码：Ops（复制移动压缩）、Trash、Fav、TrashActivity、
-EntryAdapter 的缩略图，没有新增任何第三方库。
+## Build
 
-
-### 1.2.0（2026-12-06）
-
-界面双语。
-
-- 全部界面文字做成中英两套：主界面、菜单、对话框、属性表、网络存储、压缩包、
-  使用说明、关于、免责与许可，以及网络层的错误提示
-- **首页顶栏右侧加语言胶囊**（中文时显示 `EN`，英文时显示 `中`），点一下原地切换，
-  留在当前目录；其它页面顶栏也有，点了回首页
-- 选择记在 SharedPreferences；第一次打开跟系统语言，中文系统给中文，其它给英文
-- 英文日期用 `Dec 6` / `Dec 6, 2025`，不再出现「12月6日」
-- 顺手修：网络浏览页在根目录时，第二行原来重复显示配置名，现在显示 `/`
-
-本版实测（真机 Redmi K80 至尊版，Android 15）：
-
-| 项 | 结果 |
-|---|---|
-| 中文界面 | 首页 / 搜索 / 压缩包 / 关于 / 帮助 逐页截图核对，无英文残留 |
-| 英文界面 | 同上五页，无中文残留（文件夹名、文件名属于用户数据，不翻） |
-| 切回中文 | `--es lang zh` 与界面切换都正常 |
-| WebDAV 自测 | 英文模式下 `list=3 mkdir=ok put=ok get=21B mv=ok verify=ok rm=ok` 全过 |
-| 错误提示 | 连不存在的 FTP 端口，提示为 `Can't connect:` 换行接系统原文 |
-
-### 1.1.0（2026-12-06）
-
-第一次带网络与压缩包。
-
-- 新增 SMB / WebDAV / FTP / SFTP 四种网络存储，配置可存多组
-- 新增 ZIP / RAR 查看与解压（RAR 用 junrar 8.1.2，RAR5 格式也能读）
-- 使用说明补「网络存储」「压缩包」两节；关于页与 README 的联网口径同步改写
-
-本版实测（真机 Redmi K80 至尊版，Android 15）：
-
-| 项 | 结果 |
-|---|---|
-| WebDAV | `list=3 mkdir=ok put=ok get=21B mv=ok verify=ok rm=ok` 全过 |
-| FTP | 同上全过（PASV 数据连接，固定端口） |
-| SFTP | 同上全过（jsch） |
-| ZIP | `listed=4 out=4 files=4 bytes=24022` 与源包逐字节对得上 |
-| RAR5 | `out=3 files=3 bytes=21011` 与源包逐字节对得上 |
-| SMB | `list=4 mkdir=ok put=ok get=21B mv=ok verify=ok rm=ok` 全过，服务端是 Windows 11 自带共享（强制签名开、拒绝非加密访问开） |
-
-SMB 这一项修好了三个叠在一起的问题，记在这里免得以后又踩：
-
-1. `new BaseConfiguration(false)` 会让 `getMinimumVersion()` 返回 null，连接时抛空指针，
-   报成 `Failed to connect: 0.0.0.0<00>`，看着像网络不通。jcifs-ng 2.1.10 只有传 `true`
-   才会把方言版本设成 SMB1 / SMB210。
-2. Android 自带的 `org.bouncycastle` 只有 provider、没有 asn1 包，`NtlmContext` 一初始化就
-   `NoClassDefFoundError`。这里按常量池引用裁出 157 个类（`tools/make_bc_min.py`，150 KB），
-   只留 asn1 与 util。
-3. `jcifs.util.Crypto.getMD4()` 要 `org.bouncycastle.jce.provider.BouncyCastleProvider`，
-   Android 上没有；而 NTLMv2 的 NT 哈希必须 MD4。于是自己写了 `Md4Digest`（六组标准向量验过）
-   配一个只注册 MD4 的 `MiniCrypto`，用 `Crypto.initProvider()` 注入。
-
-代价是 APK 多了 53 KB（728.8 → 780.8 KB），全是第 2 条的 dex。
-
-## 联网口径
-
-不联网也能用：本地浏览、搜索、改名、压缩包全部离线。会发网络请求的只有两处——
-
-1. 你自己添加并点进去的网络存储（连哪个服务器、什么时候连，都由你决定）
-2. 你按「检查更新」时向 GitHub 读一次公开版本号，8 秒超时，不带设备标识
-
-除此之外不上传、不收集、无广告，也没有统计与崩溃上报。`AndroidManifest.xml` 里
-只有 `INTERNET` 一条网络权限，`ACCESS_NETWORK_STATE` 都不申请。
-
-## 许可
-
-MIT License，全文见 [LICENSE](LICENSE)。APK 里也放了一份 `assets/LICENSE`，
-解包能查到。
-
-本软件以 MIT 许可发布。欢迎任何人 fork、修改、再分发——包括做成你自己的版本，
-都不用事先告知作者。官方构建只在本仓库的 Releases 发布；其它账号下的同名项目
-由各自的作者维护，版本号与构建也由他们决定。
-
-## 已知限制（不是没做，是 Android 不让）
-
-| 限制 | 说明 |
-|---|---|
-| `/Android/data`、`/Android/obb` | Android 11 起，即使有「所有文件访问权限」也读不到，只有 root 能进。ES、MT 现在同样进不去 |
-| 「所有文件访问权限」 | 首次打开要手动授一次。上不了 Google Play，自用侧载没问题 |
-| 网络存储的密码 | 明文存在应用私有目录里，别的应用读不到，但手机 root 后能看到。没有做加密 |
-| WinZip AES 加密的 ZIP | 只做了 PKWARE 传统加密（ZipCrypto）。`.zip` 里带 AES 标记的会明确提示解不开，不会静默出错 |
-| ZIP64（超大包） | 中央目录读到 zip64 标记时退回系统实现，加密条目就只能遗憾了 |
-| 回收站占的地方 | 在内部存储的 `.sextant_trash`，跟原文件同一块空间。手机存储很紧的时候，先清一次回收站 |
-
-## 构建
-
-需要 JDK 17、Android SDK（build-tools 34、platforms/android-34、cmdline-tools）。
-SDK 与签名文件放在仓库外面，用环境变量指过来：
+JDK 17 and an Android SDK (build-tools 34, platforms/android-34, cmdline-tools). SDK and signing key
+stay outside the repository, pointed at by environment variables:
 
 ```bash
-# 第三方 jar 不放进仓库，先拉一次（约 1.6 MB）
+# the four jars are not in the repo; fetch them once (about 1.6 MB)
 python tools/fetch_libs.py
 
-export SEXTANT_ANDROID_BUILD=/path/to/android-build   # 含 dl/jdk-*、sdk/、*.keystore
-export SEXTANT_KS_PASS=你的签名口令
-python tools/build_apk.py 1.2.0 12000
+export SEXTANT_ANDROID_BUILD=/path/to/android-build   # contains dl/jdk-*, sdk/, *.keystore
+export SEXTANT_KS_PASS=your-signing-password
+python tools/build_apk.py 1.4.2 14200
 ```
 
-`SEXTANT_ANDROID_BUILD` 下要能找到 `dl/jdk-17.0.13+11`、`sdk/`；签名文件默认取
-同目录的 `lanlan.keystore`，别名 `lanlan`，可用 `SEXTANT_KS`、`SEXTANT_KS_ALIAS` 覆盖。
+`SEXTANT_ANDROID_BUILD` must contain `dl/jdk-17.0.13+11` and `sdk/`; the key defaults to
+`lanlan.keystore` in the same directory with alias `lanlan`, overridable with `SEXTANT_KS` and
+`SEXTANT_KS_ALIAS`.
 
-手工链：javac → d8 → aapt2 → 合并 dex → zipalign → apksigner。
-不依赖 Gradle / AndroidX，用 framework 自带的 ListView 与 AlertDialog。
+The toolchain is hand-rolled: javac → d8 → aapt2 → merge dex → zipalign → apksigner, no Gradle and
+no AndroidX — framework `ListView` and `AlertDialog` only.
 
-d8 用 `sdk/cmdline-tools/latest/lib/r8.jar`，不用 build-tools 自带的 `d8.bat`——
-后者是 R8 8.2.2-dev，处理 jsch 的匿名内部类（`Channel$1`，`inner_name_index=0`）会抛
-内部 NPE，整个 dex 编译失败。
+d8 comes from `sdk/cmdline-tools/latest/lib/r8.jar` rather than build-tools' `d8.bat`: the bundled
+R8 8.2.2-dev throws an internal NPE on jsch's anonymous inner class (`Channel$1`,
+`inner_name_index=0`) and the whole dex build fails.
 
-中间产物落在 `%TEMP%\sextant_build`，因为 aapt2 在 Windows 上遇到中文路径会报
-`failed to open directory`（其实是编码问题）。
+Intermediate files go to `%TEMP%\sextant_build` because aapt2 reports `failed to open directory` on
+non-ASCII paths on Windows (an encoding problem, not a missing directory).
 
-## 自测入口
+## Self-test entry points
 
-Activity 之间靠 intent 转发，方便用 adb 直接落到某一页（InfoActivity 不对外导出）：
+Activities are reached through intent extras so adb can land on any page directly (InfoActivity is
+not exported):
 
 ```bash
-# 存储分析（--ez dup true 直接跑重复文件扫描）
+# storage analysis (--ez dup true jumps straight into the duplicate scan)
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page analyze --es path /sdcard
-# 内置查看器
+# built-in viewer
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page view --es path /sdcard/x.jpg
-# 加密压缩包：--es pass 预置密码
+# encrypted archive: --es pass preloads the password
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip --es path /sdcard/x.zip \
-  --ez selftest true --es pass 你的密码
-# 标签页：--ez tab true 直接开三页
-# 关于页（--ez check true 会自动点一次检查更新）
+  --ez selftest true --es pass your-password
+# tabs: --ez tab true opens three pages
+# about page (--ez check true taps Check for updates once)
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about --ez check true
-# 关于页直接滚到底（MIUI 连 input swipe 都拦，只能让页面自己滚）
+# about page scrolled to the bottom (MIUI blocks even input swipe, so the page scrolls itself)
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about --ez atend true
-# 使用说明 / 免责与许可
+# help / terms and license
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page help
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page legal
-# 直接落到某个目录
+# land in a specific folder
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download
-# 指定界面语言（MIUI 没开「USB 调试（安全设置）」时 input tap 被拦，只能靠这个）
+# force the interface language (MIUI blocks input tap unless USB debugging (Security settings) is on)
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard --es lang en
-# 直接落到搜索态（MIUI 拦 input tap，敲不进字，只能这么进）
-adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard --es search 备忘
-# 网络存储：type 0=SMB 1=WebDAV 2=FTP 3=SFTP，末段 1 表示进去自动跑一遍增删改查，
-# 第 9 段可选，是显示名（留空就用地址）
+# land in the search state
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard --es search memo
+# network storage: type 0=SMB 1=WebDAV 2=FTP 3=SFTP, a trailing 1 runs a full add/change/delete pass,
+# the 9th field is an optional display name (blank uses the address)
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page net \
   --es quick '1|127.0.0.1|8099|/|lan|sextant||1'
-# 压缩包：--ez selftest true 会自己解压到 _selftest_out 并把结果写进 logcat
+# archives: --ez selftest true extracts to _selftest_out and logs the result
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip \
   --es path /sdcard/Download/x.zip --ez selftest true
-# 文件操作自测：复制、同名冲突、移动、回收站收进与还原、压缩、改名规则、
-# 收藏增删与去重、到顶判定
-# 结果同样写 SextantSelfTest，最后一行是 ALL PASS 或 FAIL n
+# file-operation self-test: copy, name clash, move, bin in and out, zip, rename rules,
+# favourites add/remove/dedupe, top-level detection. The last log line is ALL PASS or FAIL n
 adb shell am start -n cn.lanlan.sextant/.MainActivity --ez ztest true
-# 位置记忆：滚到第 6 项、钻进最近的子目录、再返回，日志里看 got 是不是落回那一项附近
+# position memory: scroll to item 6, enter the nearest subfolder, come back, check got lands near it
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/我的文件 \
   --ez backpos true --ei at 6
-# 收藏：把当前目录前三项收进收藏夹（看行上的 ★），或直接弹出收藏夹
+# favourites: put the first three items here into the folder (watch the ★), or open the list
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/我的文件 --ez favadd true
 adb shell am start -n cn.lanlan.sextant/.MainActivity --ez favlist true
-# 解压走正式那条路：密码不对会弹「密码不对」，对了才有「解压完成」
+# extraction through the real path: a wrong password says so, a right one reports completion
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip \
-  --es path /sdcard/x.zip --es pass 你的密码 --ez exttest true
-# 外观三档：dark / light / auto
+  --es path /sdcard/x.zip --es pass your-password --ez exttest true
+# sorting: set this folder to by date, newest first; --ez sortdbg true logs what was read
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download --es sort 2 --ez asc false
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download --ez sortdbg true
+# appearance: dark / light / auto
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es theme dark
-# 回收站页；或者塞几项进去再看
+# recycle bin page, or seed a few entries first
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page trash
 adb shell am start -n cn.lanlan.sextant/.MainActivity \
   --es trashadd "/sdcard/a.jpg|/sdcard/b.jpg"
-# 截图用：进来就选中前 3 项 / 直接弹某个对话框 / 预先塞好剪贴板
+# screenshot helpers: select the first 3 items / pop a dialog / preload the clipboard
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard --ei select 3
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es demo rename
-#   demo 可选 rename / delete / zip / theme
+#   demo: rename / delete / zip / theme
 adb shell am start -n cn.lanlan.sextant/.MainActivity \
   --es clip "/sdcard/a.jpg|/sdcard/b.jpg" --ez cut true
-# 打开方式：直接弹那个应用列表
+# open-with: show the app list immediately
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es openwith /sdcard/x.m4a
 adb logcat -s SextantSelfTest
 ```
 
-注意 `am start` 复用已在栈里的 Activity，读不到新 extra，**测之前先 force-stop**。
-带空格的路径不要在 `--es` 里直接写 —— adb 把参数拼成一条命令行，空格会被设备端
-shell 重新切分，路径就断了。要么换成不含空格的名字，要么整条命令外面再套一层单引号。
+`am start` reuses an Activity already on the stack and misses the new extras, so **force-stop before
+every test**. Do not put a path with spaces straight into `--es`: adb joins the arguments into one
+command line and the device-side shell splits it again, breaking the path. Either use a name without
+spaces or wrap the whole command in single quotes.
 
-## 目录
+## Layout
 
 ```
 src/
-  AndroidManifest.xml   权限、Activity、FileBridge 声明
-  MainActivity.java     界面、浏览、多选、菜单、复制粘贴、批量改名、打开方式
-  InfoActivity.java     关于 / 使用说明 / 免责与许可
-  NetActivity.java      网络存储配置列表
-  NetBrowseActivity.java 网络存储浏览（下载 / 上传 / 改名 / 删除）
-  ArchiveActivity.java  ZIP / RAR 查看与解压
-  TrashActivity.java    回收站（还原 / 彻底删 / 清空）
-  AnalyzeActivity.java  存储分析（目录占比 / 大文件 / 重复文件）
-  ViewerActivity.java   内置看图与文本查看（缩放、翻页、编码识别）
-  Scanner.java          扫盘引擎（显式栈，不递归；重复文件三道筛）
-  Tabs.java             标签页状态与本地持久化
-  Hash.java             SHA-256 / MD5
-  ZipCrypt.java         带密码 ZIP 的中央目录解析与 PKWARE 解密
-  EntryAdapter.java     ListView 适配器（行布局代码拼，无 XML；图片走缩略图）
-  Entry.java            列表项
-  L.java                界面语言（L.t("中文","English")）
-  Ui.java               配色与主题、dp、图标绘制（无图片资源）
-  Ops.java              批量复制/移动/压缩，带字节进度与同名策略
-  Trash.java            回收站索引与搬运
-  Fav.java              收藏夹
-  FileOp.java           单个文件的复制/移动/删除/重命名/唯一命名/mime
-  FileBridge.java       自写的最小 FileProvider（framework 没有）
-  Remote.java           网络存储配置（协议、主机、端口、路径、账号）
-  Store.java            四种协议共用的接口
-  Http.java             自己写的 HTTP 客户端（PROPFIND 走不了 HttpURLConnection）
-  DavStore.java         WebDAV
-  FtpStore.java         FTP（PASV，控制与数据两条连接）
-  SftpStore.java        SFTP（jsch）
-  SmbStore.java         SMB（jcifs-ng）
-  res/values/           配色与主题
-  res/mipmap-*/         启动图标（tools/make_icon.py 生成）
-  assets/LICENSE        许可原文，打进 APK
-libs/                   第三方 jar（tools/fetch_libs.py 拉，不进仓库）
+  AndroidManifest.xml    permissions, activities, FileBridge
+  MainActivity.java      list, browsing, multi-select, menus, copy/paste, batch rename, open-with
+  InfoActivity.java      about / help / terms and license
+  NetActivity.java       network storage configurations
+  NetBrowseActivity.java network browsing (download / upload / rename / delete)
+  ArchiveActivity.java   ZIP / RAR viewing and extraction
+  TrashActivity.java     recycle bin (restore / delete forever / empty)
+  AnalyzeActivity.java   storage analysis (proportions / large files / duplicates)
+  ViewerActivity.java    image and text viewer (zoom, paging, encoding detection)
+  Scanner.java           storage walk (explicit stack, no recursion; three-filter duplicates)
+  Tabs.java              tab state and persistence
+  Hash.java              SHA-256 / MD5
+  ZipCrypt.java          central-directory parsing and PKWARE decryption
+  EntryAdapter.java      ListView adapter (rows built in code, no XML; thumbnails)
+  Entry.java             list item
+  L.java                 interface language (L.t("中文", "English"))
+  Ui.java                palette, theme, dp, icon drawing (no image assets)
+  Ops.java               batch copy/move/zip with byte progress and clash policy
+  Trash.java             bin index and moving
+  Fav.java               favourites
+  FileOp.java            single-file copy/move/delete/rename/unique-name/mime
+  FileBridge.java        minimal FileProvider (the framework has none)
+  Remote.java            network configuration (protocol, host, port, path, account)
+  Store.java             the interface four protocols share
+  Http.java              hand-written HTTP client (PROPFIND is not available via HttpURLConnection)
+  DavStore.java          WebDAV
+  FtpStore.java          FTP (PASV, separate control and data connections)
+  SftpStore.java         SFTP (jsch)
+  SmbStore.java          SMB (jcifs-ng)
+  res/values/            colours and themes
+  res/mipmap-*/          launcher icon (generated by tools/make_icon.py)
+  assets/LICENSE         licence text, inside the APK
+libs/                    third-party jars (tools/fetch_libs.py; not in the repo)
 tools/
-  build_apk.py          构建（javac → d8 → aapt2 → zipalign → apksigner）
-  fetch_libs.py         下载四个 jar
-  prep_libs.py          剥掉 multi-release / module-info，d8 才肯吃
-  make_icon.py          图标
-  dav_server.py         WebDAV 自测服务端（8099）
-  ftp_server.py         FTP 自测服务端（2121 / PASV 2122）
-  SftpTestServer.java   SFTP 自测服务端（Apache MINA SSHD，2222）
-  mk_enc_zip.py         造一个 ZipCrypto 加密包，用来测解密路径
-  mk_smb_share.ps1      建 SMB 测试共享与账号（要管理员）
-  setup_smb_test.bat    上面那个的提权入口，双击跑
+  build_apk.py           build (javac → d8 → aapt2 → zipalign → apksigner)
+  fetch_libs.py          fetch the four jars
+  prep_libs.py           strip multi-release / module-info so d8 accepts them
+  make_icon.py           icon
+  dav_server.py          WebDAV test server (8099)
+  ftp_server.py          FTP test server (2121 / PASV 2122)
+  SftpTestServer.java    SFTP test server (Apache MINA SSHD, 2222)
+  mk_enc_zip.py          build a ZipCrypto archive to exercise the decrypt path
+  SmbProbe.java          SMB reachability probe
+  mk_smb_share.ps1       create the SMB test share and account (admin)
+  setup_smb_test.bat     elevated entry point for the above
 ```
 
-## 下一步
+## Next
 
-1. 回收站按删除前的目录分组，翻起来比一长条清楚
-2. 双栏 / 平板分屏，拖拽移动
-3. 文本查看器能改能存（现在只能看）
-4. 自己压一个加密包发出去（需求少，排在后面）
-5. 网格视图（图片多的目录一屏看更多）
+1. Group the recycle bin by the folder it came from — easier to scan than one long list
+2. Two panes / tablet split view with drag to move
+3. An editable text viewer (it only reads today)
+4. Ship our own encrypted archive (rare request, further down)
+5. Grid view for folders full of images
 
 ---
 
-© 永远的兰兰
+© 永远的兰兰 (Lanlan Eternal)

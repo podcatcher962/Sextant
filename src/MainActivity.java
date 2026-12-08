@@ -141,6 +141,7 @@ public class MainActivity extends Activity {
                     Ui.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         }
         tabs = Tabs.load(this, Environment.getExternalStorageDirectory().getAbsolutePath());
+        loadHist();
         Ui.wakeForTest(this, getIntent());
         buildUi();
         requestPerm();
@@ -149,6 +150,29 @@ public class MainActivity extends Activity {
         if (d != null && new File(d).isDirectory()) {
             tabs.reset(d);
             open(new File(d));
+        }
+        // 自测入口：--es sort 2 --ez asc false 定排序并落盘到当前目录
+        // （MIUI 拦点屏，排序菜单点不了，只能靠参数；--ez sortdbg true 会把读到的值打进日志）
+        if (getIntent() != null && getIntent().hasExtra("sort") && cur != null) {
+            // adb 的 --es 传的是字符串，--ei 才是 int，两种都收
+            String sm = getIntent().getStringExtra("sort");
+            int m = sortMode;
+            if (sm != null) { try { m = Integer.parseInt(sm.trim()); } catch (Throwable e) { } }
+            else m = getIntent().getIntExtra("sort", sortMode);
+            sortMode = Math.max(0, Math.min(3, m));
+            asc = getIntent().getBooleanExtra("asc", asc);
+            saveSort();
+            reload();
+        }
+        // 自测入口：--ez hist true 直接弹历史记录；--ez histclear true 先清空再弹
+        if (getIntent() != null && getIntent().getBooleanExtra("histclear", false)) {
+            hist.clear();
+            saveHist();
+        }
+        if (getIntent() != null && getIntent().getBooleanExtra("hist", false)) {
+            ui.postDelayed(new Runnable() {
+                public void run() { showHist(); }
+            }, 800);
         }
         // 截图入口：--ei select 3 进来就选中前 3 项，用来看多选底栏
         final int selN = getIntent() == null ? 0 : getIntent().getIntExtra("select", 0);
@@ -1011,6 +1035,9 @@ public class MainActivity extends Activity {
         if (cur != null && d.equals(cur.getParentFile())) pendingFocus = cur.getName();
         cur = d;
         lastCount = -1;
+        // 每个目录自己一套排序：进目录先读它的，没设过的沿用上次用的那套
+        loadSortFor(d);
+        pushHist(d.getAbsolutePath());
         exitSelect();
         if (tabs != null) {
             tabs.setCurrent(d.getAbsolutePath());
@@ -2296,20 +2323,22 @@ public class MainActivity extends Activity {
             int tn = Trash.count();
             m.add(0, 12, 0, L.t("网络存储", "Network storage"));
             m.add(0, 14, 1, L.t("收藏夹", "Favorites"));
-            m.add(0, 15, 2, L.t("回收站", "Recycle bin") + (tn > 0 ? " (" + tn + ")" : ""));
-            m.add(0, 1, 3, L.t("新建文件夹", "New folder"));
-            m.add(0, 7, 4, L.t("刷新", "Refresh"));
-            m.add(0, 9, 5, L.t("显示隐藏文件", "Show hidden files")).setCheckable(true).setChecked(showHidden);
+            m.add(0, 31, 2, L.t("历史记录", "History")
+                    + (hist.size() > 0 ? " (" + hist.size() + ")" : ""));
+            m.add(0, 15, 3, L.t("回收站", "Recycle bin") + (tn > 0 ? " (" + tn + ")" : ""));
+            m.add(0, 1, 4, L.t("新建文件夹", "New folder"));
+            m.add(0, 7, 5, L.t("刷新", "Refresh"));
+            m.add(0, 9, 6, L.t("显示隐藏文件", "Show hidden files")).setCheckable(true).setChecked(showHidden);
             if (cur != null) {
-                m.add(0, 16, 6, Fav.has(this, cur.getAbsolutePath())
+                m.add(0, 16, 7, Fav.has(this, cur.getAbsolutePath())
                         ? L.t("取消收藏这个文件夹", "Unfavorite this folder")
                         : L.t("收藏这个文件夹", "Favorite this folder"));
             }
-            m.add(0, 23, 7, L.t("存储分析", "Storage analyzer"));
-            m.add(0, 13, 8, L.t("外观：", "Theme: ") + Ui.themeName(Ui.themeMode));
-            m.add(0, 10, 8, L.t("使用说明", "Help"));
-            m.add(0, 11, 9, L.t("免责与许可", "Terms & license"));
-            m.add(0, 8, 10, L.t("关于", "About"));
+            m.add(0, 23, 8, L.t("存储分析", "Storage analyzer"));
+            m.add(0, 13, 9, L.t("外观：", "Theme: ") + Ui.themeName(Ui.themeMode));
+            m.add(0, 10, 10, L.t("使用说明", "Help"));
+            m.add(0, 11, 11, L.t("免责与许可", "Terms & license"));
+            m.add(0, 8, 12, L.t("关于", "About"));
         }
         pm.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             public boolean onMenuItemClick(android.view.MenuItem it) {
@@ -2327,7 +2356,7 @@ public class MainActivity extends Activity {
             case 3: setSort(1); break;
             case 4: setSort(2); break;
             case 5: setSort(3); break;
-            case 6: asc = !asc; reload(); break;
+            case 6: asc = !asc; saveSort(); reload(); break;
             case 7: reload(); break;
             case 8: info(InfoActivity.ABOUT); break;
             case 9: showHidden = !showHidden; reload(); break;
@@ -2346,6 +2375,7 @@ public class MainActivity extends Activity {
             case 22: doChecksum(); break;
             case 23: doAnalyze(); break;
             case 30: doFavSelected(); break;
+            case 31: showHist(); break;
             case 100: selectAll(); break;
             default: break;
         }
@@ -2355,7 +2385,137 @@ public class MainActivity extends Activity {
     private void setSort(int m) {
         if (sortMode == m) return;
         sortMode = m;
+        saveSort();
         reload();
+    }
+
+    // ---------------------------------------------------------------- 浏览历史
+
+    /** 打开过的文件夹，最近的在最前。存本地，最多 40 条，菜单里可以一次清掉。 */
+    private static final String PREF_HIST = "hist";
+    private static final int HIST_MAX = 40;
+    private final ArrayList<String> hist = new ArrayList<String>();
+
+    private void loadHist() {
+        hist.clear();
+        String raw = prefs().getString(PREF_HIST, "");
+        if (raw == null || raw.length() == 0) return;
+        for (String s : raw.split("\\n")) {
+            if (s.length() > 0) hist.add(s);
+        }
+    }
+
+    private void saveHist() {
+        prefs().edit().putString(PREF_HIST, join(hist, "\n")).apply();
+    }
+
+    private static String join(java.util.List<String> a, String sep) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < a.size(); i++) {
+            if (i > 0) sb.append(sep);
+            sb.append(a.get(i));
+        }
+        return sb.toString();
+    }
+
+    /** 记一条：已经在里面就挪到最前，不重复堆；超过上限砍尾巴。 */
+    private void pushHist(String path) {
+        if (path == null || path.length() == 0) return;
+        hist.remove(path);
+        hist.add(0, path);
+        while (hist.size() > HIST_MAX) hist.remove(hist.size() - 1);
+        saveHist();
+        if (getIntent() != null && getIntent().getBooleanExtra("histdbg", false)) {
+            android.util.Log.i("SextantHist", "n=" + hist.size() + " top=" + path);
+        }
+    }
+
+    private void showHist() {
+        final ArrayList<String> hs = new ArrayList<String>(hist);
+        if (hs.isEmpty()) {
+            toast(L.t("还没有浏览记录。进过的文件夹会记在这里，随时可以清掉。",
+                    "No history yet. Folders you have opened show up here, removable at any time."));
+            return;
+        }
+        final String[] rows = new String[hs.size()];
+        for (int i = 0; i < hs.size(); i++) {
+            File f = new File(hs.get(i));
+            String name = f.getName();
+            if (name.length() == 0) name = f.getAbsolutePath();
+            File par = f.getParentFile();
+            // 跟收藏夹一样只写上一级目录名，整条路径会把弹窗撑成两行
+            rows[i] = name + "   ·   " + (par == null ? "" : labelOf(par));
+        }
+        AlertDialog d = Ui.dlg(this)
+                .setTitle(L.t("历史记录", "History"))
+                .setItems(rows, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dd, int w) {
+                        File f = new File(hs.get(w));
+                        if (!f.isDirectory()) {
+                            toast(L.t("这个文件夹已经不在了，已从历史里去掉",
+                                    "That folder is gone — removed from history"));
+                            hist.remove(hs.get(w));
+                            saveHist();
+                            return;
+                        }
+                        open(f);
+                    }
+                })
+                .setPositiveButton(L.t("清除历史", "Clear history"), new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dd, int w) {
+                        hist.clear();
+                        saveHist();
+                        toast(L.t("历史记录已清空", "History cleared"));
+                    }
+                })
+                .setNegativeButton(L.t("关闭", "Close"), null)
+                .create();
+        d.show();
+    }
+
+    // ---------------------------------------------------------------- 每个目录的排序
+
+    /** 排序偏好存 SharedPreferences：路径 → "模式|正序"。退出应用、重装前都还在。 */
+    private static final String PREF_SORT = "sort|";
+    private static final String PREF_SORT_DEF = "sortDefault";
+
+    private android.content.SharedPreferences prefs() {
+        return getSharedPreferences("sextant", 0);
+    }
+
+    /** 进目录时按这个目录自己记住的排序摆列表；没记过的目录沿用上次用的那套。 */
+    private void loadSortFor(File d) {
+        android.content.SharedPreferences sp = prefs();
+        String key = d == null ? null : PREF_SORT + d.getAbsolutePath();
+        String v = key == null ? null : sp.getString(key, null);
+        String src = "dir";
+        if (v == null) {
+            v = sp.getString(PREF_SORT_DEF, "0|1");
+            src = "default";
+        }
+        String[] p = v.split("\\|");
+        try {
+            int m = Integer.parseInt(p[0]);
+            sortMode = (m >= 0 && m <= 3) ? m : 0;
+            asc = p.length < 2 || "1".equals(p[1]);
+        } catch (Throwable e) {
+            sortMode = 0;
+            asc = true;
+        }
+        if (getIntent() != null && getIntent().getBooleanExtra("sortdbg", false)) {
+            android.util.Log.i("SextantSort", "dir=" + (d == null ? "null" : d.getAbsolutePath())
+                    + " mode=" + sortMode + " asc=" + asc + " src=" + src);
+        }
+    }
+
+    /** 改了排序：这一条记到当前目录名下，同时记成「下次新目录用这套」。 */
+    private void saveSort() {
+        if (cur == null) return;
+        String v = sortMode + "|" + (asc ? "1" : "0");
+        android.content.SharedPreferences.Editor e = prefs().edit();
+        e.putString(PREF_SORT + cur.getAbsolutePath(), v);
+        e.putString(PREF_SORT_DEF, v);
+        e.apply();
     }
 
     private void info(String page) {

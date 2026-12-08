@@ -259,6 +259,17 @@ public class InfoActivity extends Activity {
                 + L.t("每一节都能点，点哪一节就直接跳到哪一层，不用一级级退。", "every segment is tappable, so you can jump straight to any level instead of stepping back one by one.")));
         c.addView(body(L.t("从子目录退回来会停在你刚才离开的那一项附近，不会跳回列表开头；", "Backing out of a subfolder lands you near the item you just left, not at the top of the list. ")
                 + L.t("切标签页、搜完退出来也一样。", "Switching tabs or leaving search does the same.")));
+        c.addView(body(L.t("排序是按文件夹各记各的：在某个文件夹里改成「按时间、倒序」，只影响这一个，",
+                "Sorting is remembered per folder: switching one folder to by date, newest first ")
+                + L.t("别的文件夹沿用你上次用的那套；退出应用、重开手机也还在。",
+                      "affects only that folder — the rest keep whatever you used last, and it survives "
+                      + "restarting the app or the phone.")));
+
+        c.addView(body(L.t("打开过的文件夹会记在「历史记录」里（右上角 ⋮ 菜单），最近的在最前，",
+                "Folders you open are collected under History in the ⋮ menu, most recent first, ")
+                + L.t("点一条就跳回去；不想要了，弹窗右下角「清除历史」一次清空。",
+                      "one tap jumps back. Do not want it? Clear history in the same dialog wipes the list.")));
+
         c.addView(body(L.t("已经在最外层（内部存储根、SD 卡根）时，左上不再显示箭头——", "At the outermost level (internal storage root, SD card root) the arrow disappears — ")
                 + L.t("退出应用请用手机自己的返回键，免得误触。", "use the phone's back key to leave, so a stray tap cannot close the app.")));
 
