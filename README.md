@@ -96,6 +96,23 @@ choice is remembered; the first launch follows the system language. Three appear
 
 ## Version history
 
+### 1.6.1 (2026-12-08)
+
+**Fixes a crash in 1.6.0: tapping the ⋮ overflow button closed the app.**
+
+The "Browse by type" row was given the order `-1` so it would sit on top. Android's menu
+internally packs the group and category into that number, and a negative value makes
+`MenuBuilder` throw before a single row is drawn. The row is now order 0, and everything
+below shifts down by one.
+
+The self-test also grew a 14th item: build all four popup menus (browse, selection, sort,
+browse-by-type) for real but never show them. Menus are only constructed at the moment you
+tap, so none of the previous 13 checks could have caught this. All 14 now run on a real
+device and end in `ALL PASS`.
+
+**Measured**: 856,929 B APK, versionCode 16001; 14 self-test checks, one extra line
+`menu ok`, last line `ALL PASS`.
+
 ### 1.6.0 (2026-12-08)
 
 **Four small things that should have been there all along, plus one button.**

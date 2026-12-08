@@ -126,6 +126,8 @@ public class MainActivity extends Activity {
      * 这一层只是换了个列表源，长按多选、批量操作照旧能用。
      */
     private int catType = -1;
+    /** 自测用：只构建弹出菜单、不真的显示，专门用来抓 order/资源一类的构建期异常 */
+    private boolean menuDryRun = false;
     /** 等媒体权限回来之后要进哪一类。-1 表示没有在等。 */
     private int pendingCat = -1;
     private boolean pendingCatQuiet;
@@ -1365,7 +1367,13 @@ public class MainActivity extends Activity {
     private void doCategories() {
         if (inSearch) exitSearch(false);
         if (selecting) exitSelect();
-        PopupMenu pm = new PopupMenu(this, btnMore);
+        PopupMenu pm = buildCatMenu(btnMore);
+        pm.show();
+    }
+
+    /** 只负责把分类菜单建出来（自测也要用，所以不带任何状态副作用）。 */
+    private PopupMenu buildCatMenu(View anchor) {
+        PopupMenu pm = new PopupMenu(this, anchor);
         for (int i = 0; i < CAT_ZH.length; i++) {
             pm.getMenu().add(0, 200 + i, i, L.t(CAT_ZH[i], CAT_EN[i]));
         }
@@ -1375,7 +1383,7 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        pm.show();
+        return pm;
     }
 
     /**
@@ -2608,7 +2616,7 @@ public class MainActivity extends Activity {
             }
         });
         pm.setGravity(Gravity.END);
-        pm.show();
+        if (!menuDryRun) pm.show();
     }
 
     private void showMore(View anchor) {
@@ -2644,25 +2652,27 @@ public class MainActivity extends Activity {
             m.add(0, 21, o, L.t("彻底删除", "Delete forever"));
         } else {
             int tn = Trash.count();
-            m.add(0, 24, -1, L.t("分类浏览", "Browse by type"));
-            m.add(0, 12, 0, L.t("网络存储", "Network storage"));
-            m.add(0, 14, 1, L.t("收藏夹", "Favorites"));
-            m.add(0, 31, 2, L.t("历史记录", "History")
+            // order 必须是非负的连续序号：MenuBuilder 用 order 的位做 category 分组，
+            // 传 -1 会让整个菜单构造直接抛 IllegalArgumentException（1.6.0 就这么崩的）
+            m.add(0, 24, 0, L.t("分类浏览", "Browse by type"));
+            m.add(0, 12, 1, L.t("网络存储", "Network storage"));
+            m.add(0, 14, 2, L.t("收藏夹", "Favorites"));
+            m.add(0, 31, 3, L.t("历史记录", "History")
                     + (hist.size() > 0 ? " (" + hist.size() + ")" : ""));
-            m.add(0, 15, 3, L.t("回收站", "Recycle bin") + (tn > 0 ? " (" + tn + ")" : ""));
-            m.add(0, 1, 4, L.t("新建文件夹", "New folder"));
-            m.add(0, 7, 5, L.t("刷新", "Refresh"));
-            m.add(0, 9, 6, L.t("显示隐藏文件", "Show hidden files")).setCheckable(true).setChecked(showHidden);
+            m.add(0, 15, 4, L.t("回收站", "Recycle bin") + (tn > 0 ? " (" + tn + ")" : ""));
+            m.add(0, 1, 5, L.t("新建文件夹", "New folder"));
+            m.add(0, 7, 6, L.t("刷新", "Refresh"));
+            m.add(0, 9, 7, L.t("显示隐藏文件", "Show hidden files")).setCheckable(true).setChecked(showHidden);
             if (cur != null) {
-                m.add(0, 16, 7, Fav.has(this, cur.getAbsolutePath())
+                m.add(0, 16, 8, Fav.has(this, cur.getAbsolutePath())
                         ? L.t("取消收藏这个文件夹", "Unfavorite this folder")
                         : L.t("收藏这个文件夹", "Favorite this folder"));
             }
-            m.add(0, 23, 8, L.t("存储分析", "Storage analyzer"));
-            m.add(0, 13, 9, L.t("外观：", "Theme: ") + Ui.themeName(Ui.themeMode));
-            m.add(0, 10, 10, L.t("使用说明", "Help"));
-            m.add(0, 11, 11, L.t("免责与许可", "Terms & license"));
-            m.add(0, 8, 12, L.t("关于", "About"));
+            m.add(0, 23, 9, L.t("存储分析", "Storage analyzer"));
+            m.add(0, 13, 10, L.t("外观：", "Theme: ") + Ui.themeName(Ui.themeMode));
+            m.add(0, 10, 11, L.t("使用说明", "Help"));
+            m.add(0, 11, 12, L.t("免责与许可", "Terms & license"));
+            m.add(0, 8, 13, L.t("关于", "About"));
         }
         pm.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             public boolean onMenuItemClick(android.view.MenuItem it) {
@@ -2670,7 +2680,7 @@ public class MainActivity extends Activity {
             }
         });
         pm.setGravity(Gravity.END);
-        pm.show();
+        if (!menuDryRun) pm.show();
     }
 
     private boolean onMenu(int id) {
@@ -3013,6 +3023,36 @@ public class MainActivity extends Activity {
                     Trash.clear();
                     sb.append("trash cleared exists=").append(Trash.dir().exists()).append('\n');
                     if (Trash.dir().exists()) bad++;
+
+                    // 14. 溢出菜单构建。菜单是"点开才建"，普通自测覆盖不到，
+                    //     1.6.0 就是 order 传了 -1 让点三个点直接崩。这里 dry-run 建一遍。
+                    final String[] ms = new String[1];
+                    final java.util.concurrent.CountDownLatch ml =
+                            new java.util.concurrent.CountDownLatch(1);
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            boolean oldSel = selecting;
+                            menuDryRun = true;
+                            try {
+                                View an = findViewById(android.R.id.content);
+                                showMore(an);              // 浏览态
+                                selecting = true;
+                                showMore(an);              // 选中态
+                                showSort(an);
+                                buildCatMenu(an);          // 分类那层也要能建
+                                ms[0] = "menu ok";
+                            } catch (Throwable t) {
+                                ms[0] = "menu FAIL " + t;
+                            } finally {
+                                selecting = oldSel;
+                                menuDryRun = false;
+                                ml.countDown();
+                            }
+                        }
+                    });
+                    ml.await(8, java.util.concurrent.TimeUnit.SECONDS);
+                    sb.append(ms[0] == null ? "menu TIMEOUT" : ms[0]).append('\n');
+                    if (ms[0] == null || !ms[0].equals("menu ok")) bad++;
 
                 } catch (Throwable t) {
                     sb.append("EXCEPTION ").append(t).append('\n');
