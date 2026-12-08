@@ -11,6 +11,13 @@
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
+    <!-- Android 13 起媒体库单独管权限。手机上「所有文件访问」已经开了，
+         但实测这台机器（HyperOS / Android 15）媒体库仍要这三条才肯把
+         图片、视频、音频列出来，否则查询返回空。只在用户点「分类浏览」
+         选到那一类时要一次，其余功能一概不要，也不会上传任何东西。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <!-- 只为「检查更新」用：按下时才向 api.github.com 发一次 GET 读版本号，
          8 秒超时，不带设备标识、不传文件内容。除此之外没有任何网络行为，
          关于页的联网口径与这里一致。ACCESS_NETWORK_STATE 不需要，不加。 -->

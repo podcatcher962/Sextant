@@ -108,13 +108,17 @@ public class ArchiveActivity extends Activity {
         pool.execute(new Runnable() {
             public void run() {
                 String tag = "SextantSelfTest";
-                String kind = src.getName().toLowerCase().endsWith(".rar") ? "rar" : "zip";
+                String kind = src.getName().toLowerCase().endsWith(".rar") ? "rar"
+                        : (Tar.isTar(src.getName()) ? "tar" : "zip");
                 try {
                     // 等列表先填上：列表更新是 post 到主线程的，跟这里抢时间
                     try { Thread.sleep(1200); } catch (InterruptedException ignored) { }
                     delTree(dest);
                     if (!dest.mkdirs() && !dest.exists()) throw new Exception(L.t("建不了目标目录", "Can't create the target folder"));
-                    int n = "rar".equals(kind) ? unrar(dest) : unzip(dest);
+                    int n;
+                    if ("rar".equals(kind)) n = unrar(dest);
+                    else if ("tar".equals(kind)) n = Tar.extract(src, dest);
+                    else n = unzip(dest);
                     long[] acc = new long[]{0, 0};   // 文件数 / 字节数
                     walk(dest, acc);
                     android.util.Log.i(tag, kind + " listed=" + items.size()
@@ -263,6 +267,7 @@ public class ArchiveActivity extends Activity {
         String n = src.getName().toLowerCase();
         if (n.endsWith(".rar")) return "RAR";
         if (n.endsWith(".7z")) return "7Z";
+        if (Tar.isTar(n)) return Tar.label(n);
         return "ZIP";
     }
 
@@ -329,8 +334,16 @@ public class ArchiveActivity extends Activity {
                         } else {
                             listZipByJava(out);
                         }
+                    } else if (Tar.isTar(src.getName())) {
+                        // tar / tar.gz：自己解 512 字节头，不引 commons-compress
+                        ArrayList<Tar.Item> ts = Tar.list(src);
+                        for (int i = 0; i < ts.size(); i++) {
+                            Tar.Item it = ts.get(i);
+                            out.add(Entry.of(it.name, it.name, it.dir,
+                                    it.dir ? -1 : it.size, it.mtime));
+                        }
                     } else {
-                        err = L.t("这一版只认 ZIP 和 RAR。7z 请用别的应用打开。", "This version reads ZIP and RAR only. Open 7z with another app.");
+                        err = L.t("这一版认 ZIP、RAR、TAR、TAR.GZ。7z 请用别的应用打开。", "This version reads ZIP, RAR, TAR and TAR.GZ. Open 7z with another app.");
                     }
                 } catch (final Exception e) {
                     if (looksLikePassword(e)) {
@@ -410,6 +423,8 @@ public class ArchiveActivity extends Activity {
                     if (!dest.exists() && !dest.mkdirs()) throw new Exception(L.t("建不了目标文件夹", "Can't create the target folder"));
                     if (src.getName().toLowerCase().endsWith(".rar")) {
                         res[0] = unrar(dest);
+                    } else if (Tar.isTar(src.getName())) {
+                        res[0] = Tar.extract(src, dest);
                     } else {
                         res[0] = unzip(dest);
                     }

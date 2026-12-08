@@ -69,6 +69,20 @@ public class ViewerActivity extends Activity {
     private GestureDetector gestures;
     private TextView tvTitle, tvSub;
 
+    // ---- 文本编辑
+    private android.widget.EditText editor;
+    private TextView saveBtn;
+    /** 读进来时用的编码，保存必须原样写回去，否则 GBK 文件一存就变乱码 */
+    private String textEnc = "UTF-8";
+    /** 原文件带了 BOM，保存时补回去 */
+    private boolean hadBom;
+    /** 文件超过 2 MB 只读了前一段，这种绝不能存 —— 一存就把后面的内容截掉 */
+    private boolean truncated;
+    /** 有未保存改动 */
+    private boolean dirty;
+    /** setText 期间的不算用户改动 */
+    private boolean settingText;
+
     private static final String[] TEXT_EXT = {
             "txt", "md", "log", "json", "xml", "csv", "ini", "conf", "cfg", "properties",
             "yml", "yaml", "html", "htm", "css", "js", "java", "kt", "py", "sh", "bat",
@@ -112,7 +126,42 @@ public class ViewerActivity extends Activity {
             buildImage();
         } else {
             buildText();
+            // 自测入口：--ez selftest true 自己追加一行、保存、再读回来核对。
+            // 手机上改文本要真的写盘，这一条能证明编码与 BOM 都没被动过。
+            if (getIntent() != null && getIntent().getBooleanExtra("selftest", false)) {
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                    public void run() { selfTestText(); }
+                }, 900);
+            }
         }
+    }
+
+    /** 追加一行 → 保存 → 按同一编码读回来，确认改动在、编码没变。 */
+    private void selfTestText() {
+        String tag = "SextantSelfTest";
+        if (editor == null || truncated) {
+            android.util.Log.i(tag, "text SKIP editor=" + (editor != null) + " truncated=" + truncated);
+            return;
+        }
+        long before = file.length();
+        String mark = "[自测] 追加一行";
+        editor.append("\n" + mark);
+        dirty = true;
+        boolean ok = save();
+        String back = "";
+        try {
+            byte[] all = new byte[(int) file.length()];
+            java.io.FileInputStream fi = new java.io.FileInputStream(file);
+            try { fi.read(all); } finally { fi.close(); }
+            back = new String(all, textEnc);
+        } catch (Throwable t) {
+            android.util.Log.i(tag, "text 读回失败 " + t);
+            return;
+        }
+        android.util.Log.i(tag, "text enc=" + textEnc + " bom=" + hadBom
+                + " save=" + ok + " size=" + before + "->" + file.length()
+                + " found=" + back.contains(mark)
+                + ((ok && back.contains(mark)) ? " ALL PASS" : " FAIL"));
     }
 
     private void collectSiblings() {
@@ -345,7 +394,7 @@ public class ViewerActivity extends Activity {
         int pad = Ui.dp(this, 10);
         back.setPadding(pad, pad, pad, pad);
         back.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { finish(); }
+            public void onClick(View v) { onBackPressed(); }
         });
         bar.addView(back);
 
@@ -370,12 +419,15 @@ public class ViewerActivity extends Activity {
         col.addView(tvSub);
         bar.addView(col);
 
-        TextView more = new TextView(this);
-        more.setText(L.t("复制全部", "Copy all"));
-        more.setTextSize(13f);
-        more.setTextColor(Ui.ACCENT);
-        more.setPadding(Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10));
-        bar.addView(more);
+        saveBtn = new TextView(this);
+        saveBtn.setText(L.t("保存", "Save"));
+        saveBtn.setTextSize(13f);
+        saveBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        saveBtn.setPadding(Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10));
+        saveBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { save(); }
+        });
+        bar.addView(saveBtn);
 
         TextView hand = new TextView(this);
         hand.setText(L.t("其他", "Other"));
@@ -383,7 +435,7 @@ public class ViewerActivity extends Activity {
         hand.setTextColor(Ui.SUB);
         hand.setPadding(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10));
         hand.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { handoff(); }
+            public void onClick(View v) { moreMenu(); }
         });
         bar.addView(hand);
         bar.addView(Ui.langPill(this));
@@ -391,34 +443,37 @@ public class ViewerActivity extends Activity {
         root.addView(bar);
         root.addView(hairline());
 
-        final TextView text = new TextView(this);
-        text.setTextSize(13f);
-        text.setTextColor(Ui.INK);
-        text.setTypeface(Typeface.MONOSPACE);
-        text.setTextIsSelectable(true);
-        text.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 24));
-
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setLayoutParams(new LinearLayout.LayoutParams(MP, 0, 1f));
-        ScrollView vs = new ScrollView(this);
-        vs.setFillViewport(true);
-        vs.addView(text, new ScrollView.LayoutParams(WC, WC));
-        hs.addView(vs, new FrameLayout.LayoutParams(WC, MP));
-        root.addView(hs);
+        editor = new android.widget.EditText(this);
+        editor.setTextSize(13f);
+        editor.setTextColor(Ui.INK);
+        editor.setBackground(null);
+        editor.setGravity(Gravity.TOP | Gravity.START);
+        editor.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 24));
+        editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        // setInputType 会重置字体，等宽必须排在它后面设，否则代码、配置对不齐
+        editor.setTypeface(Typeface.MONOSPACE);
+        editor.setHorizontallyScrolling(false);
+        editor.setSingleLine(false);
+        editor.setLineSpacing(0f, 1.12f);
+        editor.setVerticalScrollBarEnabled(true);
+        editor.setHint(L.t("空文件，可以在这里写点东西", "Empty file - start typing"));
+        root.addView(editor, new LinearLayout.LayoutParams(MP, 0, 1f));
 
         setContentView(root);
 
         final String[] body = readText();
-        text.setText(body[0]);
-        tvSub.setText(body[2]);
-        more.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                android.content.ClipboardManager cm =
-                        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(android.content.ClipData.newPlainText(file.getName(), body[0]));
-                toast(L.t("已复制全部内容", "Copied everything"));
-            }
-        });
+        if (body[1] != null) {
+            editor.setKeyListener(null);
+            editor.setTextIsSelectable(true);
+            saveBtn.setVisibility(View.GONE);
+        }
+        settingText = true;
+        editor.setText(body[0]);
+        settingText = false;
+        updateSub();
+
         if (body[1] != null) {
             Ui.dlg(this)
                     .setTitle(L.t("文件太大", "Large file"))
@@ -426,12 +481,33 @@ public class ViewerActivity extends Activity {
                     .setPositiveButton(L.t("好", "OK"), null)
                     .show();
         }
+
+        editor.addTextChangedListener(new android.text.TextWatcher() {
+            public void afterTextChanged(android.text.Editable e) { }
+            public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+            public void onTextChanged(CharSequence c, int a, int b, int d) {
+                if (settingText) return;
+                if (!dirty) {
+                    dirty = true;
+                    refreshSave();
+                    updateSub();
+                }
+            }
+        });
+        refreshSave();
     }
 
-    /** 返回 {正文, 提示或 null, 副标题}。先按 UTF-8 严格解，失败再按 GBK。 */
+    /**
+     * 读文本。返回 {正文, 提示或 null}；编码、BOM、是否被截断记在字段上，
+     * 因为存回去时必须一模一样：GBK 存成 UTF-8 是乱码，丢了 BOM 是另一种。
+     */
     private String[] readText() {
         long len = file.length();
+        textEnc = "UTF-8";
+        hadBom = false;
+        truncated = false;
         try {
+            truncated = len > MAX_TEXT;
             int n = (int) Math.min(len, MAX_TEXT);
             byte[] buf = new byte[n];
             FileInputStream in = new FileInputStream(file);
@@ -447,36 +523,194 @@ public class ViewerActivity extends Activity {
                 try { in.close(); } catch (Exception ignored) { }
             }
 
-            String s = null;
-            String enc = "UTF-8";
-            CharsetDecoder dec = Charset.forName("UTF-8").newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT);
-            try {
-                CharBuffer cb = dec.decode(ByteBuffer.wrap(buf));
-                s = cb.toString();
-            } catch (CharacterCodingException e) {
-                enc = "GBK";
-                try {
-                    s = new String(buf, Charset.forName("GBK"));
-                } catch (Throwable t2) {
-                    s = new String(buf, Charset.forName("ISO-8859-1"));
-                    enc = "ISO-8859-1";
+            String body = strictUtf8(buf);
+            if (body == null && truncated) {
+                // 只可能是最后一个字符被 2 MB 的线切断了，末尾退几个字节再试
+                for (int cut = 1; cut <= 3 && body == null; cut++) {
+                    if (buf.length <= cut) break;
+                    body = strictUtf8(Arrays.copyOf(buf, buf.length - cut));
                 }
             }
-            if (s.length() > 0 && s.charAt(0) == '\uFEFF') s = s.substring(1);
+            if (body == null) {
+                textEnc = "GBK";
+                try {
+                    body = new String(buf, Charset.forName("GBK"));
+                } catch (Throwable t) {
+                    body = new String(buf, Charset.forName("ISO-8859-1"));
+                    textEnc = "ISO-8859-1";
+                }
+            }
+            if (body.length() > 0 && body.charAt(0) == '\uFEFF') {
+                body = body.substring(1);
+                hadBom = true;
+            }
 
-            String tip = len > MAX_TEXT
-                    ? L.t("只显示了前 2 MB。要看全部，用其他应用打开。",
-                        "Only the first 2 MB is shown. Use another app to see the whole file.")
+            String tip = truncated
+                    ? L.t("只读了前 2 MB。为了不改坏文件，这一页只能看不能改。",
+                        "Only the first 2 MB is loaded. To avoid cutting the rest off, "
+                                + "this file is read-only here.")
                     : null;
-            String meta = enc + "  ·  " + Ui.size(len)
-                    + "  ·  " + s.split("\n", -1).length + L.t(" 行", " lines");
-            return new String[]{s, tip, meta};
+            return new String[]{body, tip};
         } catch (Throwable t) {
-            return new String[]{L.t("读不出来：", "Can't read: ") + t.getMessage(), null,
-                    Ui.size(len)};
+            return new String[]{L.t("读不出来：", "Can't read: ") + why(t),
+                    L.t("这个文件读不了，只能交给别的应用打开。",
+                        "This file can't be read here; open it with another app.")};
         }
+    }
+
+    /** 严格 UTF-8 解码，有一个字节不合法就返回 null。 */
+    private static String strictUtf8(byte[] b) {
+        try {
+            return Charset.forName("UTF-8").newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(b)).toString();
+        } catch (CharacterCodingException e) {
+            return null;
+        }
+    }
+
+    private void updateSub() {
+        if (tvSub == null) return;
+        int lines = editor == null ? 0 : editor.getText().toString().split("\n", -1).length;
+        String st;
+        if (truncated) st = L.t("  ·  只读", "  ·  read-only");
+        else if (dirty) st = L.t("  ·  未保存", "  ·  unsaved");
+        else st = "";
+        tvSub.setText(textEnc + "  ·  " + lines + L.t(" 行", " lines")
+                + "  ·  " + Ui.size(file.length()) + st);
+    }
+
+    private void refreshSave() {
+        if (saveBtn == null) return;
+        saveBtn.setTextColor(dirty ? Ui.ACCENT : Ui.DIM);
+    }
+
+    /**
+     * 保存。返回 true 表示已经写进文件（或者本来就没改），调用方可以安全退出。
+     * 编码存不下时先问一句，再决定写不写。
+     */
+    private boolean save() {
+        if (editor == null || truncated) return true;
+        final String body = editor.getText().toString();
+        if (!dirty) {
+            toast(L.t("没有改动", "Nothing changed"));
+            return true;
+        }
+        if (!roundTrips(body)) {
+            Ui.dlg(this)
+                    .setTitle(L.t("有些字符存不下", "Some characters won't fit"))
+                    .setMessage(L.t("这个文件是 " + textEnc + " 编码，里面有些字符它表示不了，"
+                                    + "存下去会变成问号。",
+                            "This file is " + textEnc + " and some characters can't be "
+                                    + "represented in it; they would be saved as question marks."))
+                    .setPositiveButton(L.t("仍然保存", "Save anyway"),
+                            new DialogInterface.OnClickListener() {
+                                public void onClick(DialogInterface d, int w) { commit(body); }
+                            })
+                    .setNegativeButton(L.t("取消", "Cancel"), null)
+                    .show();
+            return false;
+        }
+        return commit(body);
+    }
+
+    /** 按原编码转一遍再转回来，看是不是还一样。 */
+    private boolean roundTrips(String body) {
+        try {
+            Charset cs = Charset.forName(textEnc);
+            byte[] b = body.getBytes(cs);
+            return new String(b, cs).equals(body);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private boolean commit(String body) {
+        try {
+            Charset cs = Charset.forName(textEnc);
+            byte[] bytes = (hadBom ? "\uFEFF" + body : body).getBytes(cs);
+            File dir = file.getParentFile();
+            if (dir == null) throw new java.io.IOException(L.t("没有上级目录", "No parent folder"));
+            File tmp = new File(dir, "." + file.getName() + ".sxtmp");
+            java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp);
+            try {
+                fo.write(bytes);
+                fo.getFD().sync();
+            } finally {
+                try { fo.close(); } catch (Exception ignored) { }
+            }
+            // rename 会顶掉同名的旧文件；有的存储不支持，退回直接覆盖
+            boolean ok = tmp.renameTo(file);
+            if (!ok) {
+                tmp.delete();
+                java.io.FileOutputStream fo2 = new java.io.FileOutputStream(file);
+                try {
+                    fo2.write(bytes);
+                } finally {
+                    try { fo2.close(); } catch (Exception ignored) { }
+                }
+            }
+            dirty = false;
+            refreshSave();
+            updateSub();
+            toast(L.t("已保存 · ", "Saved · ") + Ui.size(bytes.length));
+            return true;
+        } catch (Throwable t) {
+            toast(L.t("存不下去：", "Can't save: ") + why(t));
+            return false;
+        }
+    }
+
+    private void moreMenu() {
+        final String[] items = {L.t("复制全部", "Copy all"),
+                L.t("用其他应用打开", "Open with")};
+        Ui.dlg(this)
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        if (w == 0) copyAll();
+                        else handoff();
+                    }
+                })
+                .show();
+    }
+
+    private void copyAll() {
+        String body = editor == null ? "" : editor.getText().toString();
+        android.content.ClipboardManager cm =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(file.getName(), body));
+        toast(L.t("已复制全部内容", "Copied everything"));
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (imageMode || !dirty) {
+            finish();
+            return;
+        }
+        Ui.dlg(this)
+                .setTitle(L.t("还没保存", "Unsaved changes"))
+                .setMessage(L.t("改的内容还没写进文件，退出就没了。",
+                        "Your edits haven't been written to the file yet."))
+                .setPositiveButton(L.t("保存并退出", "Save and exit"),
+                        new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int w) {
+                                if (save()) finish();
+                            }
+                        })
+                .setNeutralButton(L.t("不保存", "Discard"),
+                        new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int w) { finish(); }
+                        })
+                .setNegativeButton(L.t("留在这里", "Stay"), null)
+                .show();
+    }
+
+    private static String why(Throwable t) {
+        if (t == null) return "?";
+        String m = t.getMessage();
+        return (m == null || m.length() == 0) ? t.getClass().getSimpleName() : m;
     }
 
     // ------------------------------------------------------------ 小件

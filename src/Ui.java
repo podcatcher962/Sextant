@@ -213,6 +213,10 @@ public final class Ui {
         return in(extOf(name), IMG_EXT);
     }
 
+    public static boolean isVideo(String name) {
+        return in(extOf(name), VID_EXT);
+    }
+
     /** 画一个 40dp 的图标：文件夹是夹子，文件是圆角方块 + 扩展名。 */
     public static Bitmap icon(Context c, String name, boolean dir) {
         return icon(c, name, dir, dp(c, 40));

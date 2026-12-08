@@ -32,6 +32,9 @@ choice is remembered; the first launch follows the system language. Three appear
 - **Built-in viewer**: images open in place with pinch zoom, double-tap zoom and swipe to the next
   one in the same folder; text files show in a monospaced font, UTF-8 or GBK detected, selectable
   and copyable
+- **Text is editable**: tap Edit at the bottom of the viewer, change what you need, tap Save. It
+  writes back in the encoding it read — UTF-8 or GBK, BOM or not — so Chinese never turns into
+  garbage. Text over 2 MB opens read-only
 - **Copy / move / paste**: select, copy or cut, then paste from the bar at the bottom of any folder.
   On a name clash it asks keep both / overwrite / skip. The whole batch shows progress and can be
   cancelled
@@ -46,7 +49,9 @@ choice is remembered; the first launch follows the system language. Three appear
 - **Batch rename**: `{name}` `{n}` `{ext}` in the rule, with a live preview of the first three
   results
 - **Zip to archive**: multi-select and pack, with progress
-- **Thumbnails**: photos show up in the list, fast scrolling stays smooth
+- **Thumbnails**: photos and videos both show their picture in the list — a video uses the frame at
+  the 1-second mark, because frame zero is usually black. Decoded thumbs are also written to
+  `cacheDir/thumbs`, so coming back to the same folder later skips the decode entirely
 - **Open with**: lists every app that can handle the file, with icons; my own ones that declared
   support for the type (YanZha, for instance) are dotted and float to the top
 - **Send to PC**: with files selected, the first ⋮ entry is "Send to PC (3 items)" — handed to
@@ -59,6 +64,10 @@ choice is remembered; the first launch follows the system language. Three appear
 - **Search**: file names in the current folder and its subfolders, results as you type, each result
   showing which subfolder it hides in. The "current / all storage" pill next to the box widens the
   scope to the whole internal storage
+- **Browse by type**: ⋮ → Browse by type lists every image, video, audio file, document or
+  download on the phone, newest first. It asks the system media database instead of walking the
+  tree, so tens of thousands of photos come back instantly; the entries are still real files, so
+  opening, selecting and compressing work exactly as usual
 - **Properties**: name, type, location, size, modified time, permissions; folder size counted
   recursively
 - Open a file in another app, share one or many, rename (main name only, extension kept), delete,
@@ -77,13 +86,52 @@ choice is remembered; the first launch follows the system language. Three appear
   same means "already the latest"
 - **Network storage**: SMB / WebDAV / FTP / SFTP — list, download, upload, new folder, rename,
   delete, with the same feel as local. Credentials stay on the device
-- **Archives**: tap a `.zip` / `.rar` to look inside without extracting; extract to a folder of the
-  same name; entries containing `../` are refused
+- **Archives**: tap a `.zip`, `.rar`, `.tar` or `.tar.gz` (`.tgz`) to look inside without
+  extracting; extract to a folder of the same name; entries containing `../` are refused.
+  tar and tar.gz are parsed by the app itself — no library shipped for them — with GNU long names
+  and pax extensions handled, so Chinese names and deep paths stay intact
 - **Password-protected archives**: encrypted ZIP / RAR ask once, the password stays in memory only.
   ZIP goes through PKWARE traditional encryption (ZipCrypto), parsed from the central directory
   instead of relying on the system library
 
 ## Version history
+
+### 1.6.0 (2026-12-08)
+
+**Four small things that should have been there all along, plus one button.**
+
+- **Text is editable.** The viewer used to be read-only. It now has Edit and Save at the bottom and
+  writes back in the encoding it read — UTF-8 or GBK, BOM or not. Editing a `.txt`, a `.srt` or a
+  config file on the phone no longer means copying it to a PC and back. Over 2 MB stays read-only
+- **Browse by type.** ⋮ → Browse by type: images, videos, audio, documents, downloads. Stop hunting
+  by folder path and look by what the thing is. It asks the media database, not a tree walk
+- **Video thumbnails, cached on disk.** Previously only images had thumbnails, and that cache lived
+  in memory only, so a restart threw it away. Now the frame at the 1-second mark (frame zero is
+  usually black) is decoded once and written to `cacheDir/thumbs` as JPEG
+- **tar and tar.gz.** Parsed in-house — shipping `commons-compress` would add 1 MB, more than the
+  whole APK. GNU long names and pax extensions are handled
+- **"More apps by Lanlan" on the About page**, catching up with a rule that landed after 1.5.0
+
+**Measured** (Redmi K80 Ultra / Android 15 / HyperOS):
+
+| | |
+|---|---|
+| APK | 856,929 B (836.8 KiB), versionCode 16000, minSdk 26 |
+| Text edit, UTF-8 | 61 → 83 B, appended line read back in place, `enc=UTF-8 bom=false ALL PASS` |
+| Text edit, GBK | 39 → 55 B, still written as GBK, Chinese intact, `enc=GBK ALL PASS` |
+| Browse by type, downloads | 47 entries, header "Downloads · 47 items", newest first |
+| Browse by type, documents | 75 entries, matched by MIME, no tree walk |
+| Video thumbnails | two 3-second mp4s both show their real picture; the log shows cache hits |
+| tar.gz | 6 entries / 3 files extracted / 5382 bytes, `ALL PASS` |
+| Regression | the original 13 self-tests, `ALL PASS` |
+
+**What this version does not solve**: images, videos and audio need the Android 13 media
+permissions (`READ_MEDIA_*`); "All files access" does not stand in for them on this device. The
+first tap asks once and remembers the answer. Deny it and those three categories stay empty (with an
+explicit message) while documents and downloads keep working.
+
+**Network policy**: nothing new goes out. Category lists read the local media database and
+thumbnails are written to the local cache.
 
 ### 1.5.0 (2026-12-08)
 

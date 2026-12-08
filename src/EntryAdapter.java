@@ -4,6 +4,7 @@ package cn.lanlan.sextant;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.media.MediaMetadataRetriever;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -16,6 +17,9 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,14 +32,17 @@ import java.util.concurrent.Executors;
 /**
  * 行布局全部代码拼，省掉一套 layout 资源；图标按扩展名缓存。
  *
- * 图片另有缩略图：先出扩展名色块，解码好在后台回来再换上去。
- * 解码走两个线程的池子，最多留 120 张 —— 130 行的目录滚一趟不会卡，
- * 内存也就七八兆，比一次性全解安全得多。
+ * 图片和视频另有缩略图：先出扩展名色块，解码好在后台回来再换上去。
+ * 图片走 BitmapFactory 降采样，视频用 MediaMetadataRetriever 取第 1 秒那一帧
+ * （取第 0 帧常常是黑场）。解码走两个线程的池子，内存里最多留 120 张，
+ * 同时落一份 JPEG 到 cacheDir/thumbs —— 退出程序再进同一个目录不用重解。
  */
 public class EntryAdapter extends BaseAdapter {
 
-    private static final int THUMB_PX = 128;
+    private static final int THUMB_PX = 160;
     private static final int THUMB_KEEP = 120;
+    /** 落盘缓存最多留多少张，超了按最旧的删。 */
+    private static final int DISK_KEEP = 400;
 
     private final Context ctx;
     private final ArrayList<Entry> data = new ArrayList<Entry>();
@@ -55,9 +62,17 @@ public class EntryAdapter extends BaseAdapter {
     private final HashSet<String> favs = new HashSet<String>();
     private static final ExecutorService pool = Executors.newFixedThreadPool(2);
     private final Handler ui = new Handler(Looper.getMainLooper());
+    /** 缩略图落盘目录，拿不到（存储满、被系统清）就只用内存缓存。 */
+    private final File diskDir;
+    private int savedCount;
 
     public EntryAdapter(Context c) {
         this.ctx = c;
+        File d = new File(c.getCacheDir(), "thumbs");
+        if (!d.isDirectory()) d.mkdirs();
+        this.diskDir = d.isDirectory() ? d : null;
+        // 每次建适配器顺手清一遍旧的，不用等攒满才发现
+        trimDisk();
     }
 
     public void setData(List<Entry> list) {
@@ -93,7 +108,7 @@ public class EntryAdapter extends BaseAdapter {
         }
         Entry e = data.get(pos);
 
-        if (!e.dir && Ui.isImage(e.name)) {
+        if (!e.dir && (Ui.isImage(e.name) || Ui.isVideo(e.name))) {
             Bitmap t = thumbs.get(e.path());
             if (t != null) {
                 row.icon.setImageBitmap(t);
@@ -136,12 +151,30 @@ public class EntryAdapter extends BaseAdapter {
         final String p = e.path();
         if (p == null || pending.contains(p)) return;
         pending.add(p);
+        final boolean video = Ui.isVideo(e.name);
+        final long mtime = e.mtime;
+        final long size = e.size;
         pool.execute(new Runnable() {
             public void run() {
                 Bitmap bm = null;
-                try {
-                    bm = decode(p);
-                } catch (Throwable t) {
+                File disk = diskFile(p, mtime, size);
+                // 先看上次留下的那张，命中就不用再解
+                if (disk != null && disk.isFile() && disk.length() > 0) {
+                    try {
+                        bm = BitmapFactory.decodeFile(disk.getAbsolutePath());
+                    } catch (Throwable t) {
+                        bm = null;
+                    }
+                    if (bm == null) disk.delete();   // 文件坏了，删掉重来
+                    else android.util.Log.d("SextantThumb", "命中 " + disk.getName());
+                }
+                if (bm == null) {
+                    try {
+                        bm = video ? videoFrame(p) : decode(p);
+                    } catch (Throwable t) {
+                        bm = null;
+                    }
+                    if (bm != null) saveDisk(bm, disk);
                 }
                 final Bitmap got = bm;
                 if (got != null) {
@@ -170,6 +203,84 @@ public class EntryAdapter extends BaseAdapter {
         o.inJustDecodeBounds = false;
         o.inSampleSize = s;
         return BitmapFactory.decodeFile(path, o);
+    }
+
+    /**
+     * 视频取一帧当封面。取第 1 秒：第 0 帧很多片子是黑场或台标，
+     * 有的格式干脆解不出来，那就退回第 0 帧，再不行就算了，还是给图标。
+     */
+    private static Bitmap videoFrame(String path) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(path);
+            Bitmap b = r.getFrameAtTime(1000000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (b == null) b = r.getFrameAtTime(0);
+            if (b == null) return null;
+            int w = b.getWidth(), h = b.getHeight();
+            if (w <= 0 || h <= 0) return b;
+            float k = THUMB_PX / (float) Math.min(w, h);
+            if (k < 1f) {
+                Bitmap s = Bitmap.createScaledBitmap(b,
+                        Math.max(1, (int) (w * k)), Math.max(1, (int) (h * k)), true);
+                if (s != b) b.recycle();
+                b = s;
+            }
+            return b;
+        } finally {
+            try { r.release(); } catch (Throwable ig) { /* 忽略 */ }
+        }
+    }
+
+    /** 缓存文件名带上修改时间和大小：文件被替换过就会重算，不会拿到旧封面。 */
+    private File diskFile(String path, long mtime, long size) {
+        if (diskDir == null) return null;
+        return new File(diskDir, md5(path + "|" + mtime + "|" + size) + ".jpg");
+    }
+
+    private void saveDisk(Bitmap bm, File to) {
+        if (to == null) return;
+        FileOutputStream fo = null;
+        try {
+            fo = new FileOutputStream(to);
+            bm.compress(Bitmap.CompressFormat.JPEG, 82, fo);
+            fo.flush();
+            android.util.Log.d("SextantThumb", "写盘 " + to.getName() + " " + to.length() + "B");
+        } catch (Throwable t) {
+            try { to.delete(); } catch (Throwable ig) { /* 忽略 */ }
+        } finally {
+            if (fo != null) { try { fo.close(); } catch (Throwable ig) { /* 忽略 */ } }
+        }
+        if (++savedCount % 40 == 0) trimDisk();
+    }
+
+    /** 落盘缓存留太多会占空间，超了就按最后修改时间删掉最旧的一批。 */
+    private void trimDisk() {
+        File d = diskDir;
+        if (d == null) return;
+        File[] fs = d.listFiles();
+        if (fs == null || fs.length <= DISK_KEEP) return;
+        java.util.Arrays.sort(fs, new java.util.Comparator<File>() {
+            public int compare(File a, File b) {
+                return Long.compare(a.lastModified(), b.lastModified());
+            }
+        });
+        int drop = fs.length - DISK_KEEP + DISK_KEEP / 4;
+        for (int i = 0; i < drop && i < fs.length; i++) fs[i].delete();
+    }
+
+    private static String md5(String s) {
+        char[] hex = "0123456789abcdef".toCharArray();
+        try {
+            MessageDigest d = MessageDigest.getInstance("MD5");
+            byte[] b = d.digest(s.getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder(b.length * 2);
+            for (int i = 0; i < b.length; i++) {
+                sb.append(hex[(b[i] >> 4) & 0xF]).append(hex[b[i] & 0xF]);
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(s.hashCode());
+        }
     }
 
     private Bitmap iconFor(Entry e) {

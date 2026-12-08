@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -15,6 +16,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextUtils;
@@ -52,6 +54,7 @@ import java.util.Set;
 public class MainActivity extends Activity {
 
     private static final int REQ_PERM = 11;
+    private static final int REQ_MEDIA = 12;
     private static final int WC = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
 
@@ -110,6 +113,22 @@ public class MainActivity extends Activity {
     private volatile int searchGen;
     /** 当前目录的项数，-1 表示还没数出来。 */
     private int lastCount = -1;
+
+    // ---------------------------------------------------------------- 分类视图
+
+    private static final int CAT_IMG = 0, CAT_VID = 1, CAT_AUD = 2, CAT_DOC = 3, CAT_DL = 4;
+    private static final String[] CAT_ZH = {"图片", "视频", "音频", "文档", "下载"};
+    private static final String[] CAT_EN = {"Images", "Videos", "Audio", "Documents", "Downloads"};
+    /**
+     * -1 = 照常按目录浏览；>=0 = 正在看某一类（图片/视频/音频/文档/下载）。
+     *
+     * 分类不走目录遍历，直接问系统的媒体库：几万张图也是毫秒级。
+     * 这一层只是换了个列表源，长按多选、批量操作照旧能用。
+     */
+    private int catType = -1;
+    /** 等媒体权限回来之后要进哪一类。-1 表示没有在等。 */
+    private int pendingCat = -1;
+    private boolean pendingCatQuiet;
 
     /**
      * 剪贴板。放静态：切目录、切语言重建 Activity 之后还得在，
@@ -309,6 +328,36 @@ public class MainActivity extends Activity {
                 }
             }, 900);
         }
+        // 自测入口：--es cat img|vid|aud|doc|dl 直接进某一类，看条数与缩略图
+        final String cat = getIntent() == null ? null : getIntent().getStringExtra("cat");
+        if (cat != null) {
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    int t = -1;
+                    if ("img".equals(cat)) t = CAT_IMG;
+                    else if ("vid".equals(cat)) t = CAT_VID;
+                    else if ("aud".equals(cat)) t = CAT_AUD;
+                    else if ("doc".equals(cat)) t = CAT_DOC;
+                    else if ("dl".equals(cat)) t = CAT_DL;
+                    if (t < 0) {
+                        android.util.Log.i("SextantSelfTest", "cat 参数不对：" + cat);
+                        return;
+                    }
+                    loadCat(t, true);
+                    ui.postDelayed(new Runnable() {
+                        public void run() {
+                            StringBuilder sb = new StringBuilder();
+                            for (int i = 0; i < Math.min(3, items.size()); i++) {
+                                if (i > 0) sb.append(" | ");
+                                sb.append(items.get(i).name);
+                            }
+                            android.util.Log.i("SextantSelfTest",
+                                    "cat=" + cat + " n=" + items.size() + " first=" + sb);
+                        }
+                    }, 2500);
+                }
+            }, 900);
+        }
         // 截图入口：--es tabsets "路径1|路径2|路径3" 直接摆好几页，--ei tabindex 选当前页
         String ts = getIntent() == null ? null : getIntent().getStringExtra("tabsets");
         if (ts != null) {
@@ -391,9 +440,16 @@ public class MainActivity extends Activity {
             // 自测入口：--es pass 密码，验证加密压缩包那条路
             a.putExtra("pass", getIntent() == null ? null : getIntent().getStringExtra("pass"));
             startActivity(a);
+        } else if ("text".equals(p)) {
+            // 自测入口：--es page text --es path /sdcard/xxx.txt --ez selftest true
+            // 文本查看器不对外导出，从主界面转进去；selftest 会追加一行再保存，看编码对不对
+            Intent vi = new Intent(this, ViewerActivity.class);
+            vi.putExtra(ViewerActivity.EXTRA_PATH,
+                    getIntent() == null ? null : getIntent().getStringExtra("path"));
+            vi.putExtra("selftest", getIntent() != null && getIntent().getBooleanExtra("selftest", false));
+            startActivity(vi);
         } else if ("trash".equals(p)) {
-            openTrash();
-        } else if ("analyze".equals(p)) {
+            openTrash();        } else if ("analyze".equals(p)) {
             // 截图/自测入口：--es page analyze [--es path /sdcard/xxx]
             ui.postDelayed(new Runnable() {
                 public void run() {
@@ -588,8 +644,10 @@ public class MainActivity extends Activity {
             public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
                 Entry e = adapter.getItem(pos);
                 if (selecting) { toggle(e); return; }
-                if (e.dir) open(e.file);
-                else openFile(e.file);
+                if (e.dir) {
+                    if (catType >= 0) exitCat();   // 分类里点进文件夹，就回到正常浏览
+                    open(e.file);
+                } else openFile(e.file);
             }
         });
         list.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
@@ -1147,6 +1205,16 @@ public class MainActivity extends Activity {
     }
 
     private void updateHeader() {
+        if (catType >= 0) {
+            String t = L.t(CAT_ZH[catType], CAT_EN[catType]);
+            if (lastCount >= 0) t = t + " · " + lastCount + L.t(" 项", " items");
+            tvTitle.setText(t);
+            btnBack.setVisibility(View.VISIBLE);
+            crumbScroll.setVisibility(View.GONE);
+            tvCrumb.setVisibility(View.VISIBLE);
+            tvCrumb.setText(L.t("按类型看，不是按文件夹", "Grouped by type, not by folder"));
+            return;
+        }
         if (cur == null) return;
         String n = cur.getName();
         if (n.length() == 0) n = cur.getAbsolutePath();
@@ -1285,10 +1353,155 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** 改完东西以后刷新：在搜索态就重搜，不然重读目录。重读也别忘了停在原处。 */
+    /** 改完东西以后刷新：分类里就重查那一类，搜索态就重搜，不然重读目录。 */
     private void reload() {
+        if (catType >= 0) { loadCat(catType, true); return; }
         if (inSearch) runSearch(lastQuery);
         else { rememberScroll(); load(); }
+    }
+
+    // ---------------------------------------------------------------- 分类视图
+
+    private void doCategories() {
+        if (inSearch) exitSearch(false);
+        if (selecting) exitSelect();
+        PopupMenu pm = new PopupMenu(this, btnMore);
+        for (int i = 0; i < CAT_ZH.length; i++) {
+            pm.getMenu().add(0, 200 + i, i, L.t(CAT_ZH[i], CAT_EN[i]));
+        }
+        pm.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
+            public boolean onMenuItemClick(android.view.MenuItem it) {
+                loadCat(it.getItemId() - 200, false);
+                return true;
+            }
+        });
+        pm.show();
+    }
+
+    /**
+     * 切到某一类。数据来自系统媒体库（MediaStore），不遍历目录，所以几万张图也快。
+     * 列出来的还是真实路径，点开、长按多选、批量删除压缩，走的是同一套代码。
+     */
+    private void loadCat(final int type, final boolean quiet) {
+        if (type < 0 || type >= CAT_ZH.length) return;
+        // Android 13 起，媒体库不吃「所有文件访问」那一套，得单独要权限。
+        // 图片/视频/音频各一条，文档和下载不用（那两类是直接查表/列目录）。
+        if (Build.VERSION.SDK_INT >= 33 && type != CAT_DOC && type != CAT_DL) {
+            String p = type == CAT_IMG ? "android.permission.READ_MEDIA_IMAGES"
+                    : type == CAT_VID ? "android.permission.READ_MEDIA_VIDEO"
+                    : "android.permission.READ_MEDIA_AUDIO";
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
+                pendingCat = type;
+                pendingCatQuiet = quiet;
+                requestPermissions(new String[]{p}, REQ_MEDIA);
+                return;
+            }
+        }
+        catType = type;
+        lastCount = -1;
+        items.clear();
+        adapter.setData(items);
+        updateHeader();
+        if (!quiet) {
+            toast(L.t("正在找" + CAT_ZH[type] + "…", "Looking for " + CAT_EN[type].toLowerCase() + "…"));
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                final ArrayList<Entry> out = new ArrayList<Entry>();
+                try {
+                    queryCat(type, out);
+                } catch (Throwable t) {
+                    // 媒体库偶尔会抛 SecurityException / SQLite 异常，空列表比崩掉好
+                    android.util.Log.w("Sextant", "分类查询失败：" + t, t);
+                }
+                ui.post(new Runnable() {
+                    public void run() {
+                        if (catType != type) return;
+                        items.clear();
+                        items.addAll(out);
+                        adapter.setData(items);
+                        adapter.setFavs(favSet);
+                        lastCount = out.size();
+                        updateHeader();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void queryCat(int type, ArrayList<Entry> out) {
+        if (type == CAT_DL) {
+            // 下载目录里的东西常常不进媒体库（别人传的文件），直接列目录更全
+            File dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            File[] fs = dl == null ? null : dl.listFiles();
+            if (fs != null) {
+                for (int i = 0; i < fs.length; i++) {
+                    try {
+                        if (fs[i].isDirectory()) continue;
+                        if (!showHidden && fs[i].getName().startsWith(".")) continue;
+                        out.add(new Entry(fs[i]));
+                    } catch (Throwable t) { }
+                }
+            }
+            sortList(out, 2, false);
+            return;
+        }
+
+        Uri base;
+        String sel = null;
+        if (type == CAT_IMG) {
+            base = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        } else if (type == CAT_VID) {
+            base = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+        } else if (type == CAT_AUD) {
+            base = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+        } else {
+            base = MediaStore.Files.getContentUri("external");
+            // 文档不是一种 media_type，只能按 MIME 认。装不了 Office 也没关系，按类型名匹配
+            sel = "media_type=0 AND (mime_type='application/pdf'"
+                    + " OR mime_type LIKE 'text/%'"
+                    + " OR mime_type LIKE 'application/vnd.openxmlformats%'"
+                    + " OR mime_type LIKE 'application/msword%'"
+                    + " OR mime_type LIKE 'application/vnd.ms-%'"
+                    + " OR mime_type LIKE 'application/epub%'"
+                    + " OR mime_type LIKE 'application/rtf%')";
+        }
+
+        String[] cols = {MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.DATE_MODIFIED};
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(base, cols, sel, null,
+                    MediaStore.MediaColumns.DATE_MODIFIED + " DESC");
+            if (c == null) return;
+            int iData = c.getColumnIndex(MediaStore.MediaColumns.DATA);
+            int iName = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
+            while (c.moveToNext() && out.size() < 2000) {
+                String p = iData >= 0 ? c.getString(iData) : null;
+                String n = iName >= 0 ? c.getString(iName) : null;
+                if (p == null || p.length() == 0) continue;
+                File f = new File(p);
+                // 媒体库里可能留着已经删掉、或者还在 .trashed 里的记录
+                if (!f.isFile()) continue;
+                if (!showHidden && n != null && n.startsWith(".")) continue;
+                out.add(new Entry(f));
+            }
+        } finally {
+            if (c != null) { try { c.close(); } catch (Throwable ig) { /* 忽略 */ } }
+        }
+    }
+
+    /** 退出分类，回到原来的目录。 */
+    private void exitCat() {
+        if (catType < 0) return;
+        catType = -1;
+        items.clear();
+        adapter.setData(items);
+        lastCount = -1;
+        empty.setText(L.t("这个文件夹是空的", "This folder is empty"));
+        updateHeader();
+        load();
     }
 
     // ---------------------------------------------------------------- 搜索
@@ -1450,7 +1663,7 @@ public class MainActivity extends Activity {
         // 图片和纯文本先用自己的查看器：点开一张照片不用跳出应用
         if (ViewerActivity.open(this, f)) return;
         String ext = Ui.extOf(f.getName()).toLowerCase(java.util.Locale.US);
-        if ("zip".equals(ext) || "rar".equals(ext)) {
+        if ("zip".equals(ext) || "rar".equals(ext) || Tar.isTar(f.getName())) {
             // 压缩包自己有地方去：先看里面有什么，再决定解压到哪。
             Intent a = new Intent(this, ArchiveActivity.class);
             a.putExtra(ArchiveActivity.EXTRA_PATH, f.getAbsolutePath());
@@ -2431,6 +2644,7 @@ public class MainActivity extends Activity {
             m.add(0, 21, o, L.t("彻底删除", "Delete forever"));
         } else {
             int tn = Trash.count();
+            m.add(0, 24, -1, L.t("分类浏览", "Browse by type"));
             m.add(0, 12, 0, L.t("网络存储", "Network storage"));
             m.add(0, 14, 1, L.t("收藏夹", "Favorites"));
             m.add(0, 31, 2, L.t("历史记录", "History")
@@ -2489,6 +2703,7 @@ public class MainActivity extends Activity {
             case 21: doDeleteForever(); break;
             case 22: doChecksum(); break;
             case 23: doAnalyze(); break;
+            case 24: doCategories(); break;
             case 30: doFavSelected(); break;
             case 31: showHist(); break;
             case 100: selectAll(); break;
@@ -2976,12 +3191,29 @@ public class MainActivity extends Activity {
     private void onBack() {
         if (inSearch) { exitSearch(true); return; }
         if (selecting) { exitSelect(); return; }
+        if (catType >= 0) { exitCat(); return; }
         // 到卷根就退出应用；不再往 /storage、/ 这种系统目录上爬，那看着像卡在空目录里
         if (!atTop()) {
             File p = cur.getParentFile();
             if (p != null && p.canRead()) { open(p); return; }
         }
         finish();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req != REQ_MEDIA) return;
+        int t = pendingCat;
+        boolean q = pendingCatQuiet;
+        pendingCat = -1;
+        if (t < 0) return;
+        if (res != null && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) {
+            loadCat(t, q);
+        } else {
+            toast(L.t("没给这一类的权限，列表会是空的。想看得去系统设置里允许一次。",
+                    "Without that permission the list stays empty. Grant it in system settings to see it."));
+        }
     }
 
     @Override

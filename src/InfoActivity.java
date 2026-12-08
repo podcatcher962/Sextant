@@ -44,6 +44,8 @@ public class InfoActivity extends Activity {
     /** 官方仓库。白名单只放行这两个前缀，改仓库只改这三行。 */
     private static final String REPO = "podcatcher962/Sextant";
     private static final String REPO_URL = "https://github.com/podcatcher962/Sextant";
+    /** 作者写的全部小工具。和仓库地址一样写死在这里，open() 里还要再过一道白名单 */
+    private static final String SITE_URL = "https://podcatcher962.github.io/";
     private static final String API_URL = "https://api.github.com/repos/" + REPO + "/releases/latest";
 
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -227,6 +229,14 @@ public class InfoActivity extends Activity {
         rp.topMargin = dp(24);
         c.addView(repo, rp);
 
+        final Button site = button(L.t("兰兰软件集 · 看更多小工具", "More apps by Lanlan"), false);
+        site.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { open(SITE_URL); }
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(MP, dp(46));
+        sp.topMargin = dp(10);
+        c.addView(site, sp);
+
         final Button upd = button(L.t("检查更新", "Check for updates"), false);
         updBtn = upd;
         upd.setOnClickListener(new View.OnClickListener() {
@@ -259,6 +269,15 @@ public class InfoActivity extends Activity {
         TextView addr = mono(REPO_URL.replace("https://", ""));
         addr.setTextIsSelectable(true);
         c.addView(addr);
+
+        TextView addr2 = mono(SITE_URL.replace("https://", ""));
+        addr2.setTextIsSelectable(true);
+        c.addView(addr2);
+        TextView siteNote = body(L.t("上面第二个是作者的全部免费小工具，不止这一个。",
+                "The second address lists every free tool the same author has written."));
+        siteNote.setTextColor(Ui.DIM);
+        siteNote.setTextSize(12.5f);
+        c.addView(siteNote);
 
         c.addView(head(L.t("联网", "Network")));
         c.addView(body(L.t("不联网也能用：浏览、搜索、复制移动、回收站、改名、压缩包、缩略图全部离线。", "Works fully offline: browsing, search, copy and move, the recycle bin, rename, archives and thumbnails. ")
@@ -331,6 +350,17 @@ public class InfoActivity extends Activity {
         c.addView(body(L.t("已经在最外层（内部存储根、SD 卡根）时，左上不再显示箭头——", "At the outermost level (internal storage root, SD card root) the arrow disappears — ")
                 + L.t("退出应用请用手机自己的返回键，免得误触。", "use the phone's back key to leave, so a stray tap cannot close the app.")));
 
+        c.addView(head(L.t("分类浏览", "Browse by type")));
+        c.addView(body(L.t("不记得文件放在哪个文件夹时，走「⋮」→ 分类浏览：图片、视频、音频、",
+                "When you cannot recall which folder something was in, use ⋮ → Browse by type: images, videos, audio, ")
+                + L.t("文档、下载五类，一次列出全机这类东西，新的在前。",
+                      "documents and downloads — every such file on the phone in one list, newest first.")));
+        c.addView(body(L.t("它不是遍历目录，而是直接问系统的媒体库，所以几万张照片也是秒出。",
+                "It does not walk the file tree; it asks the system media database, so tens of thousands of photos come back instantly. ")
+                + L.t("列出来的仍是真实文件，点开、长按多选、删除压缩跟平常一模一样；按左上箭头或返回键回到原目录。",
+                      "The entries are real files, so opening, long-press selecting, deleting and compressing work exactly as usual. "
+                      + "The arrow or the back key returns you to the folder you were in.")));
+
         c.addView(head(L.t("搜索", "Search")));
         c.addView(body(L.t("顶栏放大镜 → 输入关键词。会在当前文件夹里连子文件夹一起找，", "Magnifier in the top bar → type a keyword. It searches the current folder and every subfolder, ")
                 + L.t("边打边出结果。搜的是文件名，不读文件内容。", "showing results as you type. It matches file names only, never file contents. ")
@@ -339,6 +369,13 @@ public class InfoActivity extends Activity {
         c.addView(head(L.t("打开文件", "Opening files")));
         c.addView(body(L.t("点文件交给系统默认应用打开，图片、音频、视频、文档都走系统那一套，", "Tap a file and the system default app opens it. Images, audio, video and documents all go through ")
                 + L.t("不额外装解码器。", "the system stack — no bundled decoders.")));
+        c.addView(body(L.t("图片和纯文本会用自带的查看器打开，不用跳出应用。文本可以直接改：", "Images and plain text open in a built-in viewer instead of leaving the app. Text is editable right there — ")
+                + L.t("底部「编辑」→ 改完「保存」。保存时按读进来时的编码原样写回",
+                      "tap Edit at the bottom, change what you need, then Save. It writes back in the encoding it read, ")
+                + L.t("（UTF-8 还是 GBK、有没有 BOM 都记着），中文不会变成乱码；文件改名由系统接手。",
+                      "so a GBK file stays GBK and a BOM stays a BOM — Chinese never turns into garbage. ")
+                + L.t("超过 2 MB 的文本只给看，不给改——手机上改那么大的东西容易出事。",
+                      "Text over 2 MB is read-only; editing something that large on a phone invites trouble.")));
 
         c.addView(head(L.t("多选", "Multi-select")));
         c.addView(body(L.t("长按任意一项进入选择模式，之后点按可以增减。底栏是复制、移动、", "Long-press any item to start selecting; tap more items to add or remove. The bottom bar gives you copy, move, ")
@@ -404,8 +441,13 @@ public class InfoActivity extends Activity {
                 + L.t("「所有文件访问」无关。", "‘All files access’.")));
 
         c.addView(head(L.t("压缩包", "Archives")));
-        c.addView(body(L.t("点 .zip 或 .rar 不用先解压，直接列出里面有什么，带目录结构、", "Tap a .zip or .rar and the contents are listed straight away — folder structure, ")
+        c.addView(body(L.t("点 .zip、.rar、.tar、.tar.gz（或 .tgz）不用先解压，直接列出里面有什么，带目录结构、",
+                "Tap a .zip, .rar, .tar or .tar.gz (also .tgz) and the contents are listed straight away — folder structure, ")
                 + L.t("大小和时间。", "sizes and timestamps included — without extracting first.")));
+        c.addView(body(L.t("tar 与 tar.gz 是软件自己解的，没为它多装一个库；GNU 长文件名和 pax 扩展名都认，",
+                "tar and tar.gz are unpacked by the app itself, with no extra library shipped for them; GNU long names and pax extensions are both handled, ")
+                + L.t("所以中文名、深层目录不会变成乱码或截断。7z 暂时不认，遇到了会提示用别的应用。",
+                      "so Chinese names and deep paths stay intact. 7z is not supported — the app tells you to use something else.")));
         c.addView(body(L.t("底部「解压到旁边」解到同名的文件夹里；已经有同名文件夹会先问一句。", "Extract here at the bottom unpacks into a folder of the same name; if that folder already exists it asks first.")
                 + L.t("解压不改动原压缩包，只是往外写文件。", "Extracting never touches the original archive; it only writes new files.")));
         c.addView(body(L.t("压缩包里指向上级目录的条目（形如 ../）会被丢掉，解出来的东西不会跑到", "Entries that point at a parent directory (../) are dropped, so extracted files can never land ")
