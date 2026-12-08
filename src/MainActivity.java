@@ -74,6 +74,8 @@ public class MainActivity extends Activity {
     private EditText searchEdit;
     private TextView tvTitle, tvCrumb, btnRename, searchStatus;
     private ImageView btnBack, btnSort;
+    /** 「更多」那个 ⋮：留着给自测用（MIUI 拦 adb 点屏，只能让程序自己弹菜单）。 */
+    private ImageView btnMore;
     private ListView list;
     private TextView empty;
     private EntryAdapter adapter;
@@ -88,6 +90,8 @@ public class MainActivity extends Activity {
     private final HashMap<String, int[]> scrollAt = new HashMap<String, int[]>();
     /** 从子目录按返回时，那个子目录的名字：回到上层要把它滚到可见处。 */
     private String pendingFocus;
+    /** 外部传进来的「定位到这个文件」，把它的父目录打开后要把它滚到眼前。 */
+    private String pendingShow;
     /** 已收藏的路径集合，列表画星标时用，避免每行都去读一次 SharedPreferences。 */
     private final HashSet<String> favSet = new HashSet<String>();
     private LinearLayout tabRow;
@@ -145,9 +149,28 @@ public class MainActivity extends Activity {
         Ui.wakeForTest(this, getIntent());
         buildUi();
         requestPerm();
+        // 外部入口：--es show /sdcard/x/y.mp3 —— 别的程序说「这个文件在哪」，
+        // 打开它所在的目录并把它滚到眼前。夜车厢、墨吟这类自己找不到地方的，
+        // 以后只要加一行跳转就能回来；文件、目录、已经不在，三种都有回话。
+        String showPath = getIntent() == null ? null : getIntent().getStringExtra("show");
+        if (showPath != null && showPath.length() > 0) {
+            File sf = new File(showPath);
+            if (sf.isDirectory()) {
+                tabs.reset(sf.getAbsolutePath());
+                open(sf);
+            } else if (sf.isFile() && sf.getParentFile() != null) {
+                File par = sf.getParentFile();
+                tabs.reset(par.getAbsolutePath());
+                pendingShow = sf.getName();
+                open(par);
+                toast(L.t("已定位到 " + sf.getName(), "Located " + sf.getName()));
+            } else {
+                toast(L.t("这个文件不在了", "That file is gone"));
+            }
+        }
         // 自测入口：--es dir /sdcard/Download/Samples 直接落到某个目录
         String d = getIntent() == null ? null : getIntent().getStringExtra("dir");
-        if (d != null && new File(d).isDirectory()) {
+        if (showPath == null && d != null && new File(d).isDirectory()) {
             tabs.reset(d);
             open(new File(d));
         }
@@ -176,6 +199,9 @@ public class MainActivity extends Activity {
         }
         // 截图入口：--ei select 3 进来就选中前 3 项，用来看多选底栏
         final int selN = getIntent() == null ? 0 : getIntent().getIntExtra("select", 0);
+        // 自测入口：--ei select 1 --ez selmenu true 选中第 1 项后直接弹出多选菜单
+        // （MIUI 拦 adb 点屏，⋮ 点不了，只能让程序自己弹）
+        final boolean selMenu = getIntent() != null && getIntent().getBooleanExtra("selmenu", false);
         if (selN > 0) {
             ui.postDelayed(new Runnable() {
                 public void run() {
@@ -184,8 +210,33 @@ public class MainActivity extends Activity {
                     for (int i = 0; i < Math.min(selN, items.size()); i++) sel.add(items.get(i).path());
                     adapter.setSelection(sel, true);
                     updateSelectHeader();
+                    if (selMenu) {
+                        ui.postDelayed(new Runnable() {
+                            public void run() { if (btnMore != null) showMore(btnMore); }
+                        }, 500);
+                    }
                 }
             }, 900);
+        }
+        // 自测入口：--ei ownsend 0 [--ei ownn 3] 选中前 N 个文件并直接递给自家程序
+        // （0 LanSplice 直传 / 1 夜车厢 / 2 墨吟 / 3 言札）。MIUI 拦 adb 点屏，菜单点不出来
+        final int ownSend = getIntent() == null ? -1 : getIntent().getIntExtra("ownsend", -1);
+        final int ownN = getIntent() == null ? 1 : Math.max(1, getIntent().getIntExtra("ownn", 1));
+        if (ownSend >= 0) {
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    if (items.isEmpty()) return;
+                    enterSelect();
+                    for (int i = 0; i < ownN && i < items.size(); i++) {
+                        File f = new File(items.get(i).path());
+                        if (f.isFile()) sel.add(f.getAbsolutePath());
+                    }
+                    if (sel.isEmpty()) { exitSelect(); return; }
+                    adapter.setSelection(sel, true);
+                    updateSelectHeader();
+                    sendToOwn(ownSend);
+                }
+            }, 1200);
         }
         // 自测入口：--ez ztest true 跑一遍复制/移动/回收站/压缩
         if (getIntent() != null && getIntent().getBooleanExtra("ztest", false)) selfTest();
@@ -620,9 +671,10 @@ public class MainActivity extends Activity {
         });
         normalGroup.addView(btnSort);
 
-        normalGroup.addView(iconBtn("more", Ui.SUB, new View.OnClickListener() {
+        btnMore = iconBtn("more", Ui.SUB, new View.OnClickListener() {
             public void onClick(View v) { showMore(v); }
-        }));
+        });
+        normalGroup.addView(btnMore);
 
         // 语言开关放最右，浅蓝底 + 蓝字，比图标显眼：现在是中文就写 EN，反之写「中」
         normalGroup.addView(langBtn());
@@ -1033,6 +1085,8 @@ public class MainActivity extends Activity {
         // 回到上一层时，把刚离开的那个子目录滚到可见处——不然列表一重排就跳回开头
         pendingFocus = null;
         if (cur != null && d.equals(cur.getParentFile())) pendingFocus = cur.getName();
+        else if (pendingShow != null) pendingFocus = pendingShow;   // 外部点名要定位的那一项
+        pendingShow = null;
         cur = d;
         lastCount = -1;
         // 每个目录自己一套排序：进目录先读它的，没设过的沿用上次用的那套
@@ -2168,6 +2222,46 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /**
+     * 把当前选中的文件递进自家程序。
+     *
+     * 送完就退出多选：用户本来就是要拿着这些文件去听、去转写、去发到电脑，
+     * 留着一排勾选框没有意义。
+     * 启动失败（对方被卸载、被停用、或者 Activity 名变了）要说一句，不能点了没动静。
+     */
+    private void sendToOwn(int idx) {
+        if (idx < 0 || idx >= LanlanApps.ALL.length) return;
+        LanlanApps.App a = LanlanApps.ALL[idx];
+        ArrayList<File> files = pickedFiles();
+        if (files.isEmpty()) return;
+        if (files.size() > 1 && !a.takesMany()) return;
+        if (LanlanApps.send(this, a, files)) {
+            exitSelect();
+        } else {
+            toast(L.t("没能启动" + a.cn + "，可能是被停用了", "Couldn't start " + a.en));
+        }
+    }
+
+    /**
+     * 当前选中的、确实是文件的那些。
+     *
+     * 目录不能往别的程序里送（对方接的是文件流）；顺序按路径排一下，
+     * 一批连拍照片发出去时电脑那边收到的次序才是按文件名来的。
+     */
+    private ArrayList<File> pickedFiles() {
+        ArrayList<File> out = new ArrayList<File>();
+        for (String p : sel) {
+            File f = new File(p);
+            if (f.isFile()) out.add(f);
+        }
+        Collections.sort(out, new Comparator<File>() {
+            public int compare(File a, File b) {
+                return a.getAbsolutePath().compareToIgnoreCase(b.getAbsolutePath());
+            }
+        });
+        return out;
+    }
+
     /** 自家软件的包名前缀，判断时用。 */
     private boolean isMine(String pkg) {
         return pkg.endsWith(".sextant") || pkg.startsWith("com.lanlan.") || pkg.startsWith("cn.lanlan.");
@@ -2308,17 +2402,33 @@ public class MainActivity extends Activity {
         PopupMenu pm = new PopupMenu(this, anchor);
         android.view.Menu m = pm.getMenu();
         if (selecting) {
-            m.add(0, 100, 0, L.t("全选", "Select all"));
-            m.add(0, 17, 1, L.t("属性", "Info"));
-            m.add(0, 18, 2, L.t("批量重命名", "Batch rename"));
-            m.add(0, 19, 3, L.t("压缩成 ZIP", "Compress to ZIP"));
-            m.add(0, 20, 4, L.t("用其他应用打开", "Open with"));
-            m.add(0, 22, 5, L.t("校验和（SHA-256）", "Checksum (SHA-256)"));
+            int o = 0;
+            m.add(0, 100, o++, L.t("全选", "Select all"));
+            // 「送进自家程序」这几条：拿这份文件去听、去转写、去读，或者直接发到电脑。
+            // 选了一个按需列；选了多个只列能整批接的，并在后面标出数量。
+            ArrayList<File> picked = pickedFiles();
+            for (int i = 0; i < LanlanApps.ALL.length; i++) {
+                LanlanApps.App a = LanlanApps.ALL[i];
+                boolean ok = picked.size() == 1
+                        ? LanlanApps.usable(this, a, picked.get(0).getName())
+                        : LanlanApps.usableAll(this, a, picked);
+                if (!ok) continue;
+                String label = a.action();
+                if (a.takesMany() && picked.size() > 1) {
+                    label += L.t("（" + picked.size() + " 个）", " (" + picked.size() + ")");
+                }
+                m.add(0, 40 + i, o++, label);
+            }
+            m.add(0, 17, o++, L.t("属性", "Info"));
+            m.add(0, 18, o++, L.t("批量重命名", "Batch rename"));
+            m.add(0, 19, o++, L.t("压缩成 ZIP", "Compress to ZIP"));
+            m.add(0, 20, o++, L.t("用其他应用打开", "Open with"));
+            m.add(0, 22, o++, L.t("校验和（SHA-256）", "Checksum (SHA-256)"));
             // 长按选中之后，收藏就落在这里——文件和文件夹都能收
-            m.add(0, 30, 6, allSelFav()
+            m.add(0, 30, o++, allSelFav()
                     ? L.t("从收藏夹移出", "Remove from favorites")
                     : L.t("收藏到收藏夹", "Add to favorites"));
-            m.add(0, 21, 7, L.t("彻底删除", "Delete forever"));
+            m.add(0, 21, o, L.t("彻底删除", "Delete forever"));
         } else {
             int tn = Trash.count();
             m.add(0, 12, 0, L.t("网络存储", "Network storage"));
@@ -2350,6 +2460,11 @@ public class MainActivity extends Activity {
     }
 
     private boolean onMenu(int id) {
+        // 40..42 是「送进自家程序」那几条，下标对回 LanlanApps.ALL
+        if (id >= 40 && id < 40 + LanlanApps.ALL.length) {
+            sendToOwn(id - 40);
+            return true;
+        }
         switch (id) {
             case 1: doMkdir(); break;
             case 2: setSort(0); break;

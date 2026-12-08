@@ -47,7 +47,14 @@ choice is remembered; the first launch follows the system language. Three appear
   results
 - **Zip to archive**: multi-select and pack, with progress
 - **Thumbnails**: photos show up in the list, fast scrolling stays smooth
-- **Open with**: lists every app that can handle the file, with icons, its own viewers first
+- **Open with**: lists every app that can handle the file, with icons; my own ones that declared
+  support for the type (YanZha, for instance) are dotted and float to the top
+- **Send to PC**: with files selected, the first ⋮ entry is "Send to PC (3 items)" — handed to
+  LanSplice for direct transfer over the LAN, so a paired PC starts receiving at once
+- **One tap to my own apps**: select a single audio file and the ⋮ menu offers "Open in Night
+  Carriage" and "Open in YanZha" at the very top. Night Carriage starts playing immediately and
+  does not add the file to its library; entries appear only when the other app is installed and
+  new enough
 - **Tappable breadcrumb**: every segment of the path line under the title jumps to that level
 - **Search**: file names in the current folder and its subfolders, results as you type, each result
   showing which subfolder it hides in. The "current / all storage" pill next to the box widens the
@@ -77,6 +84,50 @@ choice is remembered; the first launch follows the system language. Three appear
   instead of relying on the system library
 
 ## Version history
+
+### 1.5.0 (2026-12-08)
+
+**Wired up to my other apps.** A file manager is a transfer station: an audio file belongs in a
+player or a transcriber, and a batch of photos belongs on the other computer. Neither should start
+with scrolling through a picker full of system apps.
+
+- **Select several files and the first ⋮ entry is "Send to PC"**: with three files selected it reads
+  Send to PC (3 items). One tap hands them to LanSplice, and a paired PC starts receiving right away
+  — no more sharing them one by one from the gallery. This is the headline of the release
+- **Select one file and the ⋮ menu offers the right app at the top**: audio → Open in Night Carriage
+  (plays right away, not added to its library), Open in YanZha (sent off to be transcribed)
+- **Only what actually works is listed**: if the other app is missing or too old to understand the
+  argument, no entry appears. A tap that does nothing is worse than no entry at all
+- **Hands over a `content://` URI with a one-shot read grant, not an absolute path**: neither Night
+  Carriage nor LanSplice holds all-files access, so a path would not open
+- **About page gained "My other apps"**: LanSplice, Night Carriage, MoYin, YanZha — installed ones
+  get an Open link, the rest just show a name, no download URLs
+- **Other apps can use Sextant as a locator**: `--es show <path>` opens the containing folder and
+  scrolls that one entry into view
+
+**Fixed a long-standing bug nobody had spotted.** Handed-over URIs used to look like
+`content://cn.lanlan.sextant.files//storage/...` (double slash). The system recorded the grant
+against the double-slash form while the receiving app opened the normalised single-slash form, so the
+two never matched and every read ended in `Permission Denial` — in practice, "tapped Send, the other
+app got nothing". Single slash fixes it outright. `FileBridge` also gained `openAssetFile` (with the
+real byte count) and `getType`, which is what lets a player compute duration and seek.
+
+**Companion changes**: Night Carriage 1.10.1 (the `playfile` receiving end) and LanSplice for Android
+1.10.5 (sends straight away, and re-scans the LAN when the stored address goes stale). All three are
+needed for the above.
+
+Measured on a Redmi K80 Ultra / Android 15:
+
+| Item | Result |
+|---|---|
+| Send to PC, multi-select | 3 mp3s selected → menu showed "Send to PC (3 items)" |
+| End-to-end transfer | 2 files (24.0 MB / 22.0 MB) → the PC side received 25,165,824 and 23,068,672 bytes, byte-identical |
+| Automatic re-scan | phone still held the stale 192.168.0.100 while the PC was at .111: after 12 s it broadcast, switched address, connected and finished |
+| Night Carriage handoff | 3-second test tone showed 0:03 / 0:03 with a live progress bar |
+| `--es show` locator | opened `有声书` with `第 01 讲.mp3` selected and visible |
+| File-operation self-test | 13 checks, last line `ALL PASS` |
+
+APK 836,449 B (816.8 KB).
 
 ### 1.4.3 (2026-12-08)
 
@@ -301,6 +352,13 @@ adb shell am start -n cn.lanlan.sextant/.MainActivity --ez favlist true
 # extraction through the real path: a wrong password says so, a right one reports completion
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip \
   --es path /sdcard/x.zip --es pass your-password --ez exttest true
+# jump to a file (the external locator API any other app can call)
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es show "/sdcard/Download/a.mp3"
+# select the first file and pop the menu; --ei ownsend 0 hands it straight to LanSplice
+# (1 Night Carriage / 2 MoYin / 3 YanZha); add --ei ownn 3 to hand over three at once
+# (only the transfer target takes a batch)
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download --ei select 1 --ez selmenu true
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download --ei ownsend 0
 # sorting: set this folder to by date, newest first; --ez sortdbg true logs what was read
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download --es sort 2 --ez asc false
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download --ez sortdbg true

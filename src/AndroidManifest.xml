@@ -23,6 +23,14 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="*/*" />
         </intent>
+        <!-- 自家几个：要判断「装没装、是哪个版本」，得先能看见它们。
+             夜车厢、墨吟没有 VIEW 声明，靠上面那条 intent 查不到，必须按包名声明。 -->
+        <package android:name="cn.lanlan.yeche" />
+        <package android:name="com.lanlan.moyinreader" />
+        <package android:name="com.lanlan.yanzha" />
+        <package android:name="com.lanlan.panewall" />
+        <package android:name="com.lanlan.lansplice" />
+        <package android:name="com.lanlan.xiandial" />
     </queries>
 
     <application

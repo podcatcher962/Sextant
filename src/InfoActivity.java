@@ -142,6 +142,47 @@ public class InfoActivity extends Activity {
 
     // ---------------------------------------------------------------- 关于
 
+    /** 关于页里的「我的其他软件」一行：装了右边给个「打开」，没装只留名字（不写地址）。 */
+    private void addOwnApp(LinearLayout c, LanlanApps.App a, String what) {
+        boolean on = LanlanApps.installed(this, a);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(MP, WC);
+        rp.topMargin = dp(6);
+        c.addView(row, rp);
+
+        TextView t = new TextView(this);
+        t.setText(a.label() + "　" + what);
+        t.setTextSize(14f);
+        t.setTextColor(on ? Ui.INK : Ui.DIM);
+        row.addView(t, new LinearLayout.LayoutParams(0, WC, 1f));
+
+        if (on) {
+            TextView go = new TextView(this);
+            go.setText(L.t("打开", "Open"));
+            go.setTextSize(13f);
+            go.setTextColor(Ui.ACCENT);
+            go.setPadding(dp(12), dp(6), dp(2), dp(6));
+            go.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { openOwn(a); }
+            });
+            row.addView(go);
+        }
+    }
+
+    /** 从关于页跳进另一个自家程序。显式包名，不靠隐式匹配。 */
+    private void openOwn(LanlanApps.App a) {
+        Intent i = new Intent();
+        i.setClassName(a.pkg, a.pkg + ".MainActivity");
+        try {
+            startActivity(i);
+        } catch (Throwable t) {
+            Toast.makeText(this, L.t("没能打开" + a.cn, "Couldn't open " + a.en),
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private View aboutBody() {
         LinearLayout c = column();
 
@@ -194,6 +235,23 @@ public class InfoActivity extends Activity {
         LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(MP, dp(46));
         up.topMargin = dp(10);
         c.addView(upd, up);
+
+        c.addView(hair());
+
+        // 写软件的人不止写了这一个。装了就能从这里直接开，没装只留名字：
+        // 不写下载地址——地址会过期，写在界面里也像在拉客。
+        c.addView(head(L.t("我的其他软件", "My other apps")));
+        addOwnApp(c, LanlanApps.LANSPLICE, L.t("手机与电脑直传", "Phone → PC transfer"));
+        addOwnApp(c, LanlanApps.YECHE, L.t("长录音播放器", "Long-recording player"));
+        addOwnApp(c, LanlanApps.MOYIN, L.t("电子书阅读器", "E-book reader"));
+        addOwnApp(c, LanlanApps.YANZHA, L.t("录音转文字", "Speech to text"));
+        TextView ownNote = body(L.t("都是一个人写的，各管一件事。装在手机上的，右边可以直接打开；"
+                + "没装的，按名字在应用商店或发布页找找看。",
+                "All written by the same person, each doing one thing. Installed ones open from "
+                + "the right; the rest you can look up by name."));
+        ownNote.setTextColor(Ui.DIM);
+        ownNote.setTextSize(12.5f);
+        c.addView(ownNote);
 
         c.addView(hair());
 
@@ -359,7 +417,16 @@ public class InfoActivity extends Activity {
 
         c.addView(head(L.t("用其他应用打开", "Open with")));
         c.addView(body(L.t("选中一个文件 → 「更多」→ 用其他应用打开，会列出手机上所有能处理这种文件的", "Select one file → More → Open with lists every app on the phone that can handle that kind of ")
-                + L.t("应用，带图标。自家那几个（夜车厢、墨吟、言札）排在前面，后面的小点就是记号。", "file, icons included. My own ones (Night Carriage, MoYin, YanZha) come first, marked with a dot.")));
+                + L.t("应用，带图标。自己写的程序里，声明过能接这类文件的（比如言札）会带一个小点、排在前面。", "file, icons included. My own apps that declared they handle the type — YanZha, for one — are marked with a dot and come first.")));
+
+        c.addView(head(L.t("送给自家程序", "One-tap to my own apps")));
+        c.addView(body(L.t("有些文件真正的去处就是自己写的另一个程序。选中之后，「⋮」菜单最上面会直接", "Some files belong in another app I wrote. Once selected, the ⋮ menu offers the matching ")
+                + L.t("给出对应的一条：LanSplice 直传（发到同一路由器下的电脑）、夜车厢（音频，直接起播，不写进曲库）、言札（音频，送去转写）。", "one right at the top: LanSplice (straight to a PC on the same router), Night Carriage (audio — plays at once, not added to its library), YanZha (audio, sent to be transcribed).")));
+        c.addView(body(L.t("直传可以一次选多个文件，条目后面会带「（3 个）」这样的数量；其余几个一次只送一个。", "LanSplice takes a whole batch — the entry shows a count such as (3 items). The others take one file at a time. ")
+                + L.t("这些入口只在对方装在这台手机上时才出现；夜车厢要 1.10.1 或更新的版本，", "Those entries only show up when the other app is installed here; Night Carriage needs 1.10.1 or newer. ")
+                + L.t("老版本没有接收入口，硬塞过去只会打开一个空界面。", "Older builds have no way in, and forcing it would just open an empty screen.")));
+        c.addView(body(L.t("第一次从 Sextant 拉起另一个程序时，小米这类系统会问一句「是否允许」，", "The first time Sextant launches another app, MIUI-style systems ask for permission once — ")
+                + L.t("选「始终允许」，以后就不再问了。", "choose Always allow and it will not ask again.")));
 
         c.addView(head(L.t("外观", "Appearance")));
         c.addView(body(L.t("「⋮」→ 外观，三档：跟随系统、浅色、深色。选了就记住，下次打开还是那个样子。", "⋮ → Theme gives three choices: follow system, light, dark. The pick is remembered across launches.")
