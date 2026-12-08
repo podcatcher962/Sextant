@@ -226,10 +226,8 @@ alignment, which swallows small deltas.
 About page and repository only, no functional change.
 
 - **The licence section is four paragraphs now, and no longer written twice** — MIT copyright line,
-  welcome to fork, **keep the attribution**, signature. The attribution paragraph is new: MIT has
-  exactly one hard condition, and copies, modified builds and repackaged distributions all have to
-  carry `Copyright (c) 2026 Lanlan Eternal`; renaming and shipping your own edition is fine,
-  claiming someone else wrote it is not
+  welcome to fork, attribution note, signature. The attribution note only says how to do it: keep the
+  copyright line, add one line saying where a modified build came from, with a ready-made example
 - **The signature is readable**: `© 永远的兰兰` used the dimmest grey and nearly dissolved into the
   dark theme; it now matches body text
 - **Two repository clean-ups**: the hard-coded LAN address in `tools/SmbProbe.java` became a
@@ -327,10 +325,9 @@ shipping your own edition — with no need to ask first. Official builds are pub
 repository's Releases; same-named projects under other accounts are maintained by their own authors,
 with their own version numbers and builds.
 
-MIT has exactly one hard condition: keep the attribution. Copies, modified builds and builds shipped
-inside other products all have to keep the `Copyright (c) 2026 Lanlan Eternal` line and this licence
-text. Change the features, ship it under another name — just do not drop the author and claim it as
-your own.
+The one thing to keep is the `Copyright (c) 2026 Lanlan Eternal` line in `LICENSE`. A modified
+build — even one shipped under a different name — just needs a line saying where it came from,
+e.g. “Based on Sextant by Lanlan Eternal”.
 
 ## Known limits (not skipped — Android says no)
 

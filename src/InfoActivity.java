@@ -294,14 +294,13 @@ public class InfoActivity extends Activity {
                 + L.t("都不用事先告知作者。官方构建只在本仓库的 Releases 发布；其它账号下的同名项目", "including shipping your own edition — with no need to ask first. Official builds are published ")
                 + L.t("由各自的作者维护，版本号与构建也由他们决定。", "only in this repository’s Releases; same-named projects under other accounts are maintained by their own authors, with their own version numbers and builds.")));
 
-        // MIT 唯一的硬条件就是留署名，这句得明说：走过 fork、改名、二次打包三种情况
-        c.addView(body(L.t("MIT 只有一条硬性条件：保留署名。副本、改过的版本、装进别的产品里再分发，",
-                "MIT has exactly one hard condition: keep the attribution. Copies, modified builds, ")
-                + L.t("都得留着上面那行「Copyright (c) 2026 Lanlan Eternal」和这段许可文本；",
-                      "and builds shipped inside another product all have to keep the copyright line ")
-                + L.t("功能随便改、换个名字另发一版也行，但不能把作者改成别人再声称原创。",
-                      "above and this license text. Change the features, ship it under another name — ")
-                + L.t("", "just do not drop the author and claim it as your own.")));
+        // 许可第三段：只讲"要做什么"，不写"不许怎样"——按旧软件的口气：留一行、说一句来源。
+        // 旧写法（LanSplice）用户反馈好，这里是同一套意思的短版
+        c.addView(body(L.t("你要做的只有一件事：留着上面那行版权行。改过的版本、换个名字另发的版本，",
+                "All you need to do is keep the copyright line above. A modified build — ")
+                + L.t("只要在「关于」或说明里写一句来源就行，例如「基于 Sextant 修改 · 原作者 永远的兰兰」。",
+                      "even one shipped under a different name — just needs a line saying where it came from, ")
+                + L.t("", "e.g. “Based on Sextant by Lanlan Eternal”.")));
 
         // 许可节四段：MIT 版权行 → 欢迎 fork → 保留署名 → 落款。
         // 英文原文不再单独排一遍——上面那些在英文界面里本来就是英文。
