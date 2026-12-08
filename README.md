@@ -110,6 +110,18 @@ browse-by-type) for real but never show them. Menus are only constructed at the 
 tap, so none of the previous 13 checks could have caught this. All 14 now run on a real
 device and end in `ALL PASS`.
 
+**The licence paragraph on the About page was rewritten.** It used to read "do not drop the
+author and claim it as your own" — defensive, and a bad way to greet someone. Now it names only
+the two things MIT asks for: the notice and the licence text, with the name in both languages:
+
+```
+MIT License
+Copyright (c) 2026 永远的兰兰
+(Lanlan Eternal)
+```
+
+The signature line matches: `© 永远的兰兰 · Lanlan Eternal`.
+
 **Measured**: 856,929 B APK, versionCode 16001; 14 self-test checks, one extra line
 `menu ok`, last line `ALL PASS`.
 
