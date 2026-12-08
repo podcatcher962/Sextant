@@ -286,7 +286,8 @@ public class InfoActivity extends Activity {
                 + L.t("除此之外不上传、不收集、无广告。", "Nothing else is uploaded, collected or advertised.")));
 
         c.addView(head(L.t("许可", "License")));
-        TextView lic = body("MIT License\nCopyright (c) 2026 Lanlan Eternal");
+        // 署名中英并列：中文名要能读到，英文名给外面的人看。英文名单独一行，免得被折在括号中间
+        TextView lic = body("MIT License\nCopyright (c) 2026 永远的兰兰\n(Lanlan Eternal)");
         lic.setTextColor(Ui.INK);
         c.addView(lic);
 
@@ -294,13 +295,12 @@ public class InfoActivity extends Activity {
                 + L.t("都不用事先告知作者。官方构建只在本仓库的 Releases 发布；其它账号下的同名项目", "including shipping your own edition — with no need to ask first. Official builds are published ")
                 + L.t("由各自的作者维护，版本号与构建也由他们决定。", "only in this repository’s Releases; same-named projects under other accounts are maintained by their own authors, with their own version numbers and builds.")));
 
-        // 许可第三段：只讲"要做什么"，不写"不许怎样"——按旧软件的口气：留一行、说一句来源。
-        // 旧写法（LanSplice）用户反馈好，这里是同一套意思的短版
-        c.addView(body(L.t("你要做的只有一件事：留着上面那行版权行。改过的版本、换个名字另发的版本，",
-                "All you need to do is keep the copyright line above. A modified build — ")
-                + L.t("只要在「关于」或说明里写一句来源就行，例如「基于 Sextant 修改 · 原作者 永远的兰兰」。",
-                      "even one shipped under a different name — just needs a line saying where it came from, ")
-                + L.t("", "e.g. “Based on Sextant by Lanlan Eternal”.")));
+        // 许可第三段：MIT 真正要求的就两样——版权署名 + 许可全文。不写禁令、不给例句，
+        // 照以前软件那样一句话说完
+        c.addView(body(L.t("许可要求就两条，两样都在这份包里：上面那段版权署名，和 MIT 许可全文",
+                "Two things the licence asks you to keep, both shipped with this build: ")
+                + L.t("（LICENSE 文件，安装包内也带了一份）。", "the copyright line above, and the full MIT licence text ")
+                + L.t("", "(LICENSE, also bundled inside the APK).")));
 
         // 许可节四段：MIT 版权行 → 欢迎 fork → 保留署名 → 落款。
         // 英文原文不再单独排一遍——上面那些在英文界面里本来就是英文。
@@ -314,7 +314,7 @@ public class InfoActivity extends Activity {
         c.addView(more, mop);
 
         TextView cr = new TextView(this);
-        cr.setText("© 永远的兰兰");
+        cr.setText("© 永远的兰兰 · Lanlan Eternal");
         cr.setTextSize(12.5f);
         // 落款要看得清：深色下 DIM 太暗，署名不该像藏在角落
         cr.setTextColor(Ui.SUB);
