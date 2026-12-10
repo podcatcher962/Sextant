@@ -477,6 +477,19 @@ public class InfoActivity extends Activity {
         c.addView(body(L.t("网络存储里能看到什么，取决于那个账号自己的权限，跟本机的", "What you can see on network storage depends on that account’s own permissions, not on this phone’s ")
                 + L.t("「所有文件访问」无关。", "‘All files access’.")));
 
+        c.addView(head(L.t("用浏览器看手机", "Phone in your browser")));
+        c.addView(body(L.t("右上「⋮」→ 用浏览器看手机。手机和电脑连到同一个 Wi-Fi，电脑浏览器扫一下屏幕上那个码，就能看当前这个文件夹、点开文件、下载。",
+                "⋮ at the top right → Phone in your browser. Put the phone and the PC on the same Wi-Fi, scan the code on screen with the PC browser, and the current folder opens there — browse, open files, download. ")
+                + L.t("扫不出来就把地址照着手敲，地址点一下可以复制。", "If the code won't take, type the address shown; tap it to copy.")));
+        c.addView(body(L.t("只读：对方只能看和下载，不能上传、改名、删除。", "Read-only: the other side can look and download — never upload, rename or delete. ")
+                + L.t("只开当前这一个文件夹，存储根目录和 Android 目录不给开；以点开头的文件与隐藏目录既不列也不给访问。",
+                      "Only this one folder — the storage root and Android/ are refused; dot-files and hidden folders are neither listed nor served.")));
+        c.addView(body(L.t("会自己关：5 分钟没人访问就关，一次最长 30 分钟；", "It closes itself: after 5 idle minutes, and 30 minutes at the outside. ")
+                + L.t("换到别的 Wi-Fi、口令被连错 8 次，也会立刻停。地址里带一次性口令，每次开启重新生成，关掉立即作废。",
+                      "Switching Wi-Fi, or eight wrong tokens, stops it at once. The address carries a one-time token — fresh every time, void the moment you stop.")));
+        c.addView(body(L.t("手机上切到别的应用也照常能访问：共享期间有一条常驻通知，点通知回到这里，通知上的「停止」随时可关。",
+                "Switching to another app on the phone doesn't break it: a persistent notification stays up — tap it to come back, or hit Stop right there.")));
+
         c.addView(head(L.t("压缩包", "Archives")));
         c.addView(body(L.t("点 .zip、.rar、.tar、.tar.gz（或 .tgz）不用先解压，直接列出里面有什么，带目录结构、",
                 "Tap a .zip, .rar, .tar or .tar.gz (also .tgz) and the contents are listed straight away — folder structure, ")
@@ -530,7 +543,9 @@ public class InfoActivity extends Activity {
         c.addView(body(L.t("不联网也能用：浏览、搜索、复制移动、回收站、改名、压缩包、", "Works fully offline: browsing, search, copy and move, the recycle bin, rename, archives and ")
                 + L.t("图片缩略图全部离线。", "image thumbnails never touch the network. ")
                 + L.t("会发网络请求的只有两处——你自己添加并点进去的网络存储，", "Only two things ever make network requests: network storage you added and opened yourself, ")
-                + L.t("以及你按「检查更新」时向 GitHub 读一次版本号（不带设备标识）。", "and one version read from GitHub when you tap Update (no device ID).")
+                + L.t("以及你按「检查更新」时向 GitHub 读一次版本号（不带设备标识）。", "and one version read from GitHub when you tap Update (no device ID). ")
+                + L.t("「用浏览器看手机」不在此列：它只在局域网里开一个小地址，不连互联网，关掉即消失。",
+                      "Phone in your browser is not one of them — it only opens a small local address on your Wi-Fi, never the internet, and it vanishes when you stop.")
                 + L.t("除此之外不上传、不收集、无广告。", "Nothing else is uploaded, collected or advertised.")));
 
         c.addView(hair());

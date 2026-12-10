@@ -195,6 +195,15 @@ public class MainActivity extends Activity {
             tabs.reset(d);
             open(new File(d));
         }
+        // 自测入口：--ez share true 进「用浏览器看手机」；--ez shareon true 进去就开始共享
+        // （MIUI 拦 input tap，点不了按钮，只能靠参数把界面推到某个状态再截图）
+        if (getIntent() != null && getIntent().getBooleanExtra("share", false) && cur != null) {
+            Intent si = new Intent(this, ShareActivity.class);
+            si.putExtra(ShareActivity.EXTRA_PATH, cur.getAbsolutePath());
+            si.putExtra("on", getIntent().getBooleanExtra("shareon", false));
+            si.putExtra("off", getIntent().getBooleanExtra("shareoff", false));
+            startActivity(si);
+        }
         // 自测入口：--es sort 2 --ez asc false 定排序并落盘到当前目录
         // （MIUI 拦点屏，排序菜单点不了，只能靠参数；--ez sortdbg true 会把读到的值打进日志）
         if (getIntent() != null && getIntent().hasExtra("sort") && cur != null) {
@@ -583,6 +592,22 @@ public class MainActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- 界面
+
+    /** 应用已在前台时再用 am start 推参数，走的是这里而不是 onCreate。
+     *  自测要靠它把「用浏览器看手机」推到某个状态；真实使用里从别处跳回来也走这条。 */
+    @Override
+    protected void onNewIntent(Intent it) {
+        super.onNewIntent(it);
+        setIntent(it);
+        if (it == null || !it.getBooleanExtra("share", false)) return;
+        File d = cur != null ? cur : Environment.getExternalStorageDirectory();
+        Intent si = new Intent(this, ShareActivity.class);
+        si.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        si.putExtra(ShareActivity.EXTRA_PATH, d.getAbsolutePath());
+        si.putExtra("on", it.getBooleanExtra("shareon", false));
+        si.putExtra("off", it.getBooleanExtra("shareoff", false));
+        startActivity(si);
+    }
 
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
@@ -2670,10 +2695,11 @@ public class MainActivity extends Activity {
                         : L.t("收藏这个文件夹", "Favorite this folder"));
             }
             m.add(0, 23, 9, L.t("存储分析", "Storage analyzer"));
-            m.add(0, 13, 10, L.t("外观：", "Theme: ") + Ui.themeName(Ui.themeMode));
-            m.add(0, 10, 11, L.t("使用说明", "Help"));
-            m.add(0, 11, 12, L.t("免责与许可", "Terms & license"));
-            m.add(0, 8, 13, L.t("关于", "About"));
+            m.add(0, 32, 10, L.t("用浏览器看手机", "Open on computer"));
+            m.add(0, 13, 11, L.t("外观：", "Theme: ") + Ui.themeName(Ui.themeMode));
+            m.add(0, 10, 12, L.t("使用说明", "Help"));
+            m.add(0, 11, 13, L.t("免责与许可", "Terms & license"));
+            m.add(0, 8, 14, L.t("关于", "About"));
         }
         pm.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             public boolean onMenuItemClick(android.view.MenuItem it) {
@@ -2714,6 +2740,7 @@ public class MainActivity extends Activity {
             case 21: doDeleteForever(); break;
             case 22: doChecksum(); break;
             case 23: doAnalyze(); break;
+            case 32: doShareWeb(); break;
             case 24: doCategories(); break;
             case 30: doFavSelected(); break;
             case 31: showHist(); break;
@@ -3083,6 +3110,16 @@ public class MainActivity extends Activity {
         int n = 0;
         for (File f : fs) n += f.isDirectory() ? countFiles(f) : 1;
         return n;
+    }
+
+    /** 打开「用浏览器看手机」：把当前所在的文件夹共享出去。 */
+    private void doShareWeb() {
+        File d = cur;
+        Intent i = new Intent(this, ShareActivity.class);
+        i.putExtra(ShareActivity.EXTRA_PATH,
+                d == null ? Environment.getExternalStorageDirectory().getAbsolutePath()
+                        : d.getAbsolutePath());
+        startActivity(i);
     }
 
     private void doAnalyze() {

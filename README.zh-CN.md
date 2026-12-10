@@ -76,8 +76,43 @@
   GNU 长文件名和 pax 扩展名都认，所以中文名、深层目录不会乱码
 - **带密码的压缩包**：碰到加密的 ZIP / RAR 会问一次密码，密码只留在本机内存里。
   ZIP 走的是 PKWARE 传统加密（ZipCrypto），按中央目录自己解，不依赖系统库
+- **用浏览器看手机**：`⋮ → 用浏览器看手机`。手机和电脑连同一个 Wi-Fi，电脑扫屏幕上的码，
+  就能在浏览器里看当前这个文件夹、点开文件、下载。只读，不能上传、改名、删除；只开这一个
+  文件夹；5 分钟没人访问、或开满 30 分钟，自己关；口令每次重新生成，关掉立即作废。
+  全程不连互联网，只有这个 Wi-Fi 里的设备能访问。手机切到别的应用也不断（有前台服务撑着）
 
 ## 版本记录
+
+### 1.7.0（2026-12-10）
+
+**用浏览器看手机：电脑上什么都不用装，也能拿手机里的文件。**
+
+`⋮ → 用浏览器看手机`。手机和电脑连同一个 Wi-Fi，电脑浏览器扫一下屏幕上的二维码，
+那边就打开当前这个文件夹，点开文件、逐个下载。
+
+二维码是自己写的（`Qr.java`）：字节模式、纠错等级 M、版本 1~10，按 ISO/IEC 18004
+走数据编码 → 分块 RS 纠错 → 交织 → 八种掩码挑罚分最低的那个。没有引第三方库——
+为一个二维码多带几百 KB 不划算，也不想哪天依赖没人维护就编不过。生成结果拿 zxing-cpp
+逐个版本解码核对过，21×21 到 33×33 六组全部还原一致。
+
+安全上按「最坏情况是被看」来设计，规矩都写在代码里、不靠界面提醒：
+只认 GET / HEAD，PUT / POST / DELETE 一律 405；只共享一个目录，存储根与 Android/ 拒开；
+请求路径规范化成真实路径后再和根比一遍，`../` 和符号链接都跑不出去；地址里带一次性口令，
+每次开启重新生成、关掉即作废；空闲 5 分钟、总时长 30 分钟、换 Wi-Fi、口令连错 8 次，
+四种情况自己关；只绑 Wi-Fi 那个私有网段地址，移动数据接口根本不监听。
+
+切到别的应用也不断——共享期间有一条常驻通知，上面直接带「停止」，系统不会轻易回收进程。
+
+**顺手修了那 863 行里一个没被测到的错。** `WebServer.rootProblem()` 原本把
+「父目录是 `/storage/emulated/0`」也判成「要共享的是存储根」，于是 Download、DCIM
+这类正常文件夹全被拒，界面上只剩一句「存储的根目录不能共享」。父目录等于存储根，
+恰恰说明自己在根下面一层，是该放行的——这条不改，整个功能等于用不了。
+
+**本版实测**（真机 22122RK93C / Android 14，同一 Wi-Fi 下从电脑访问）：
+安装包 869,217 B、versionCode 17000。取首页 200、9.9 KB、一次列出 76 项；
+下载一个 9,993,652 B 的 mp4，落地字节数与原文件逐个对上；
+无口令 403、错口令 403、`../../` 穿越 403、POST / PUT / DELETE 全部 405；
+切到桌面 4 秒后再访问仍是 200，通知栏那条「正在共享 Download」也在。
 
 ### 1.6.2（2026-12-08）
 
@@ -473,6 +508,9 @@ adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip --es path /s
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about --ez check true
 # 关于页直接滚到底（MIUI 连 input swipe 都拦，只能让页面自己滚）
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about --ez atend true
+# 用浏览器看手机：--ez shareon true 进去就开始共享；--ez shareoff true 请求停止
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download \
+  --ez share true --ez shareon true
 # 使用说明 / 免责与许可
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page help
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page legal

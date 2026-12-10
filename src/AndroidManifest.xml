@@ -22,6 +22,13 @@
          8 秒超时，不带设备标识、不传文件内容。除此之外没有任何网络行为，
          关于页的联网口径与这里一致。ACCESS_NETWORK_STATE 不需要，不加。 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 「用浏览器看手机」：共享期间要有一个前台服务撑着，否则切到后台就被系统回收，
+         电脑上正看着的页面会突然 404。下面两条是 Android 14 起对前台服务的硬性要求
+         （服务本身 + 它的类型各声明一条）。POST_NOTIFICATIONS 只影响那条第常驻通知：
+         用户拒绝也照样能共享，只是通知栏上不显示。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- 「用其他应用打开」要列出能处理这个文件的 App。Android 11 起不声明的话
          系统只返回自己，列表里就只剩 Sextant 一个。 -->
@@ -92,6 +99,16 @@
             android:name=".ViewerActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".ShareActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <service
+            android:name=".ShareService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <provider
             android:name=".FileBridge"

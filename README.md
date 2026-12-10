@@ -93,8 +93,50 @@ choice is remembered; the first launch follows the system language. Three appear
 - **Password-protected archives**: encrypted ZIP / RAR ask once, the password stays in memory only.
   ZIP goes through PKWARE traditional encryption (ZipCrypto), parsed from the central directory
   instead of relying on the system library
+- **Phone in your browser**: `⋮ → Phone in your browser`. Same Wi-Fi on both sides, scan the
+  code with the PC browser, and the current folder opens there — read-only, one folder only,
+  closes itself after five idle minutes or thirty minutes at most, a fresh one-time token per
+  session, and never touches the internet. Keeps running when you switch apps
 
 ## Version history
+
+### 1.7.0 (2026-12-10)
+
+**Phone in your browser: nothing to install on the PC.**
+
+`⋮ → Phone in your browser`. Both devices on the same Wi-Fi, scan the code on the phone
+with the PC browser, and the current folder opens there — open files, download them.
+
+The QR encoder is written from scratch (`Qr.java`): byte mode, error correction M,
+versions 1–10, following ISO/IEC 18004 through data encoding, block RS parity,
+interleaving, and picking the lowest-penalty of the eight masks. No third-party library —
+a few hundred KB and a dependency that may stop being maintained is a bad trade for one
+barcode. The output was decoded with zxing-cpp version by version: six cases from
+21×21 to 33×33 all round-tripped intact.
+
+Security is designed around the worst case being "somebody looked", and the rules live in
+the code rather than in a reminder on screen: only GET and HEAD — PUT, POST and DELETE get
+405; one folder only, the storage root and Android/ are refused; every request path is
+canonicalised and compared against the root, so `../` and symlinks cannot escape; the
+address carries a one-time token, regenerated per session and void on stop; it closes
+itself after five idle minutes, thirty minutes total, a Wi-Fi change, or eight bad tokens;
+the socket binds only to the private Wi-Fi address, so the mobile-data interface never
+listens at all.
+
+Switching to another app does not break it — a persistent notification with its own Stop
+button keeps the process alive.
+
+**Also fixed a real bug in those 863 lines.** `WebServer.rootProblem()` treated
+"parent is `/storage/emulated/0`" as "you are trying to share the storage root", so
+Download, DCIM and every other normal folder was refused with a single "the storage root
+cannot be shared" message. A parent equal to the storage root is exactly what a folder one
+level down looks like — it has to be allowed. Without that fix the feature is unusable.
+
+**Measured on device** (22122RK93C, Android 14, browsing from a PC on the same Wi-Fi):
+869,217 B, versionCode 17000. Index page 200, 9.9 KB, 76 entries listed at once;
+a 9,993,652 B mp4 downloaded with a byte-for-byte match; no token 403, wrong token 403,
+`../../` traversal 403, POST/PUT/DELETE all 405; still 200 four seconds after switching
+to the home screen, with the "Sharing Download" notification in place.
 
 ### 1.6.2 (2026-12-08)
 
@@ -422,6 +464,9 @@ adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip --es path /s
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about --ez check true
 # about page scrolled to the bottom (MIUI blocks even input swipe, so the page scrolls itself)
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about --ez atend true
+# phone in your browser: --ez shareon true starts sharing, --ez shareoff true stops it
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard/Download \
+  --ez share true --ez shareon true
 # help / terms and license
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page help
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page legal
