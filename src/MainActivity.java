@@ -470,6 +470,9 @@ public class MainActivity extends Activity {
                             : (cur == null ? Environment.getExternalStorageDirectory().getAbsolutePath()
                                            : cur.getAbsolutePath()));
                     if (getIntent().getBooleanExtra("dup", false)) i.putExtra(AnalyzeActivity.EXTRA_DUP, true);
+                    if (getIntent().getBooleanExtra("atest", false)) i.putExtra(AnalyzeActivity.EXTRA_ATEST, true);
+                    if (getIntent().hasExtra("amenu")) i.putExtra("amenu", getIntent().getStringExtra("amenu"));
+                    if (getIntent().hasExtra("adlg")) i.putExtra("adlg", getIntent().getStringExtra("adlg"));
                     startActivity(i);
                 }
             }, 600);

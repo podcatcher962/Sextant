@@ -2,7 +2,7 @@
 
 **English** ｜ [简体中文](README.zh-CN.md)
 
-A local file manager for Android. Plain Java, no third-party UI libraries, APK around 805 KB
+A local file manager for Android. Plain Java, no third-party UI libraries, APK around 853 KB
 (most of that is four protocol and archive jars: jsch, jcifs-ng, junrar, slf4j-api).
 
 The interface is bilingual — the `EN` / `中` pill on the right of the top bar switches it and the
@@ -27,7 +27,10 @@ choice is remembered; the first launch follows the system language. Three appear
 - **Storage analysis**: which folder takes the most space (top 12 with proportion bars, tap to drill
   down), the 20 largest files, and a duplicate scan — same size, same leading 64 KB, same SHA-256,
   three filters before anything is called a duplicate. Keep the first copy, send the rest to the
-  recycle bin
+  recycle bin. Every folder and largest-file row has a `⋮` on the right (long-press works too):
+  folders offer Open in file manager / Delete folder, files offer Open / Show in folder / Delete;
+  deletes go to the recycle bin (restorable for 7 days) and the page rescans afterwards. The
+  recycle-bin folder itself is left out of the totals and the duplicate scan
 - **Checksums**: SHA-256 for selected files, matches `sha256sum` byte for byte
 - **Built-in viewer**: images open in place with pinch zoom, double-tap zoom and swipe to the next
   one in the same folder; text files show in a monospaced font, UTF-8 or GBK detected, selectable
@@ -99,6 +102,31 @@ choice is remembered; the first launch follows the system language. Three appear
   session, and never touches the internet. Keeps running when you switch apps
 
 ## Version history
+
+### 1.8.0 (2026-12-19)
+
+**Every row in Storage analysis now has actions.**
+
+Before, the page was read-only: tapping a folder drilled deeper, tapping a large file opened it —
+to delete a big folder that was taking up space you had to go back to the file manager and find it
+yourself. Now each row under Biggest folders and Largest files carries a `⋮` on the right, and
+long-pressing the row does the same:
+
+- Folder: Open in file manager / Delete folder (to recycle bin)
+- File: Open / Show in folder / Delete (to recycle bin)
+
+Tapping the middle of the row still does what it did before. Deleting asks once, saying the item
+moves to the recycle bin and is restorable for 7 days; afterwards the page rescans and the totals
+and bars update. Duplicate groups already had "keep first, move the rest to the recycle bin" and
+"show folder".
+
+Also excluded the recycle-bin folder `.sextant_trash` from the scan and the duplicate scan — it has
+its own screen, but it used to count toward the total and could appear under Biggest folders, where
+drilling in only revealed numeric ids.
+
+**Measured on device** (22122RK93C, Android 14): APK 873,313 B, versionCode 18000.
+Self-test `--ez atest true`: recycle bin excluded, top file and folder correct, a file and a whole
+folder moved to the recycle bin and restored intact, rescan totals unchanged — all pass.
 
 ### 1.7.0 (2026-12-10)
 
@@ -454,6 +482,10 @@ not exported):
 ```bash
 # storage analysis (--ez dup true jumps straight into the duplicate scan)
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page analyze --es path /sdcard
+# storage analysis action self-test (recycle bin excluded, file/folder trash + restore; ends in an ALL PASS)
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page analyze --es path /sdcard/Download --ez atest true
+# for screenshots: open the action menu / delete confirmation on the first row (dir or file)
+adb shell am start -n cn.lanlan.sextant/.MainActivity --es page analyze --es path /sdcard/Download --es amenu file
 # built-in viewer
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page view --es path /sdcard/x.jpg
 # encrypted archive: --es pass preloads the password

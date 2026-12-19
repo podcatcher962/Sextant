@@ -2,6 +2,7 @@
 package cn.lanlan.sextant;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Typeface;
@@ -13,11 +14,13 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -25,6 +28,7 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -42,6 +46,8 @@ public class AnalyzeActivity extends Activity {
     static final String EXTRA_PATH = "root";
     /** 自测入口：--ez dup true 直接跑重复文件扫描 */
     static final String EXTRA_DUP = "dup";
+    /** 自测入口：--ez atest true 跑一遍本页的操作项（回收站移进/还原、回收站不计入） */
+    static final String EXTRA_ATEST = "atest";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ArrayList<File> trail = new ArrayList<File>();   // 往下钻的路径，返回键回上一层
@@ -58,6 +64,9 @@ public class AnalyzeActivity extends Activity {
     private Scanner.Report report;
     private ArrayList<ArrayList<File>> dups;
     private boolean scanning;
+    /** 截图/自测用：记住前两行和它们的行视图，--es amenu / --es adlg 时自己弹菜单或确认框。 */
+    private Scanner.Row rDir, rFile;
+    private View vDir, vFile;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -74,7 +83,8 @@ public class AnalyzeActivity extends Activity {
                 : Environment.getExternalStorageDirectory();
         Ui.wakeForTest(this, getIntent());
         buildUi();
-        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_DUP, false)) scanDups();
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_ATEST, false)) selfTest();
+        else if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_DUP, false)) scanDups();
         else scan();
     }
 
@@ -286,7 +296,7 @@ public class AnalyzeActivity extends Activity {
             int n = 0;
             for (final Scanner.Row r : report.dirRows) {
                 if (r.size <= 0) continue;
-                body.addView(barRow(r, max, new View.OnClickListener() {
+                View rowV = barRow(r, max, new View.OnClickListener() {
                     public void onClick(View v) {
                         File d = new File(r.path);
                         if (d.isDirectory()) {
@@ -295,7 +305,9 @@ public class AnalyzeActivity extends Activity {
                             scan();
                         }
                     }
-                }));
+                });
+                if (rDir == null) { rDir = r; vDir = rowV; }
+                body.addView(rowV);
                 if (++n >= 12) break;
             }
             if (report.rootFilesBytes > 0) {
@@ -308,9 +320,11 @@ public class AnalyzeActivity extends Activity {
             body.addView(head(L.t("最大的文件", "Largest files")));
             long fmax = report.topFiles.get(0).size;
             for (final Scanner.Row r : report.topFiles) {
-                body.addView(barRow(r, fmax, new View.OnClickListener() {
+                View rowV = barRow(r, fmax, new View.OnClickListener() {
                     public void onClick(View v) { openFile(new File(r.path)); }
-                }));
+                });
+                if (rFile == null) { rFile = r; vFile = rowV; }
+                body.addView(rowV);
             }
         }
 
@@ -337,6 +351,22 @@ public class AnalyzeActivity extends Activity {
         });
         box.addView(b);
         body.addView(box);
+
+        // 截图 / 自测：--es amenu dir|file 自动弹操作菜单；--es adlg dir|file 自动弹删除确认。
+        // 小目录扫得快，renderSize 可能在窗口挂上之前就跑完，所以延后一会儿再弹。
+        final String am = getIntent() == null ? null : getIntent().getStringExtra("amenu");
+        final String ad = getIntent() == null ? null : getIntent().getStringExtra("adlg");
+        if (am != null || ad != null) {
+            body.postDelayed(new Runnable() {
+                public void run() {
+                    if (isFinishing() || isDestroyed()) return;
+                    if ("dir".equals(am) && rDir != null && vDir != null) rowMenu(rDir, vDir);
+                    else if ("file".equals(am) && rFile != null && vFile != null) rowMenu(rFile, vFile);
+                    if ("dir".equals(ad) && rDir != null) confirmTrash(rDir);
+                    else if ("file".equals(ad) && rFile != null) confirmTrash(rFile);
+                }
+            }, 900);
+        }
     }
 
     private void renderDups() {
@@ -416,17 +446,107 @@ public class AnalyzeActivity extends Activity {
                 })
                 .setNeutralButton(L.t("打开第一份所在的文件夹", "Show folder"), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
-                        File p = g.get(0).getParentFile();
-                        if (p != null) {
-                            Intent i = new Intent(AnalyzeActivity.this, MainActivity.class);
-                            i.putExtra("dir", p.getAbsolutePath());
-                            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                            startActivity(i);
-                        }
+                        showInManager(g.get(0).getParentFile());
                     }
                 })
                 .setNegativeButton(L.t("取消", "Cancel"), null)
                 .show();
+    }
+
+    // ------------------------------------------------------------ 单项操作
+
+    /**
+     * 长按一行，或者点行尾的「⋮」：对这一个文件夹 / 文件做点事。
+     * 文件夹可以「在文件管理器中打开」或整个移进回收站；
+     * 文件可以打开、打开所在文件夹，或者移进回收站。
+     */
+    private void rowMenu(final Scanner.Row r, View anchor) {
+        final File f = new File(r.path);
+        final boolean dir = f.isDirectory();
+        PopupMenu pm = new PopupMenu(this, anchor);
+        if (dir) {
+            pm.getMenu().add(0, 1, 0, L.t("在文件管理器中打开", "Open in file manager"));
+            pm.getMenu().add(0, 2, 1, L.t("删除整个文件夹（进回收站）", "Delete folder (to recycle bin)"));
+        } else {
+            pm.getMenu().add(0, 1, 0, L.t("打开", "Open"));
+            pm.getMenu().add(0, 2, 1, L.t("打开所在文件夹", "Show in folder"));
+            pm.getMenu().add(0, 3, 2, L.t("删除（进回收站）", "Delete (to recycle bin)"));
+        }
+        pm.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
+            public boolean onMenuItemClick(MenuItem it) {
+                int id = it.getItemId();
+                if (id == 1) {
+                    if (dir) showInManager(f);
+                    else openFile(f);
+                } else if (id == 2) {
+                    if (dir) confirmTrash(r);
+                    else showInManager(f.getParentFile());
+                } else if (id == 3) {
+                    confirmTrash(r);
+                }
+                return true;
+            }
+        });
+        pm.show();
+    }
+
+    /** 回到文件管理器并落到这个文件夹；manager 不在栈里就新开一个。 */
+    private void showInManager(File dir) {
+        if (dir == null) return;
+        Intent i = new Intent(AnalyzeActivity.this, MainActivity.class);
+        i.putExtra("dir", dir.getAbsolutePath());
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        startActivity(i);
+    }
+
+    /** 删除前问一句：会进回收站，说清楚几天内能还原。 */
+    private void confirmTrash(final Scanner.Row r) {
+        final File f = new File(r.path);
+        final String name = f.getName().length() == 0 ? r.path : f.getName();
+        final boolean dir = f.isDirectory();
+        String msg = dir
+                ? L.t("「" + name + "」整个文件夹和里面的东西都会移进回收站，"
+                                + Trash.KEEP_DAYS + " 天内都能还原。",
+                        "“" + name + "” and everything inside it will move to the recycle bin — restorable for "
+                                + Trash.KEEP_DAYS + " days.")
+                : L.t("「" + name + "」会移进回收站，" + Trash.KEEP_DAYS + " 天内都能还原。",
+                        "“" + name + "” will move to the recycle bin — restorable for "
+                                + Trash.KEEP_DAYS + " days.");
+        final AlertDialog dlg = Ui.dlg(this)
+                .setTitle(dir ? L.t("删除文件夹", "Delete folder") : L.t("删除文件", "Delete file"))
+                .setMessage(msg)
+                .setPositiveButton(L.t("删除", "Delete"), new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) { trashRow(r); }
+                })
+                .setNegativeButton(L.t("取消", "Cancel"), null)
+                .create();
+        dlg.setOnShowListener(new DialogInterface.OnShowListener() {
+            public void onShow(DialogInterface d) {
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Ui.DANGER);
+            }
+        });
+        dlg.show();
+    }
+
+    /** 移进回收站，完事重扫一遍，列表里的数字和占比跟着变。 */
+    private void trashRow(final Scanner.Row r) {
+        toast(L.t("正在移进回收站…", "Moving to recycle bin…"));
+        new Thread(new Runnable() {
+            public void run() {
+                final int n = Trash.moveIn(Collections.singletonList(r.path));
+                ui.post(new Runnable() {
+                    public void run() {
+                        if (n > 0) {
+                            toast(L.t("已移进回收站，可在回收站还原", "Moved to recycle bin — restorable there"));
+                        } else {
+                            toast(L.t("删不掉：可能没有写权限，或者它已经不在了",
+                                    "Couldn't delete: no write permission, or it's already gone"));
+                        }
+                        scan();
+                    }
+                });
+            }
+        }).start();
     }
 
     private void keepFirst(final ArrayList<File> g) {
@@ -530,7 +650,30 @@ public class AnalyzeActivity extends Activity {
         size.setTextSize(13f);
         size.setTextColor(Ui.SUB);
         line.addView(size);
+
+        // 行尾的「⋮」和长按整行都弹同一份操作菜单；点中间还是原来的「钻进去 / 打开文件」
+        ImageView more = new ImageView(this);
+        int msz = Ui.dp(this, 34);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(msz, msz);
+        mlp.leftMargin = Ui.dp(this, 2);
+        more.setLayoutParams(mlp);
+        more.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        more.setImageBitmap(Ui.glyph(this, "more", Ui.DIM));
+        int mp = Ui.dp(this, 5);
+        more.setPadding(mp, mp, mp, mp);
+        more.setContentDescription(L.t("操作", "Actions"));
+        more.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { rowMenu(r, v); }
+        });
+        line.addView(more);
         row.addView(line);
+
+        row.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) {
+                rowMenu(r, v);
+                return true;
+            }
+        });
 
         LinearLayout track = new LinearLayout(this);
         track.setOrientation(LinearLayout.HORIZONTAL);
@@ -615,6 +758,108 @@ public class AnalyzeActivity extends Activity {
     @Override
     public void onBackPressed() {
         up();
+    }
+
+    // ------------------------------------------------------------ 自测
+
+    /**
+     * --ez atest true：造一小块测试目录，跑一遍「存储分析里那一行能做的事」。
+     * 结果只写 logcat（SextantSelfTest），不碰当前界面。
+     */
+    private void selfTest() {
+        progressBox.setVisibility(View.GONE);
+        final File base = new File(Environment.getExternalStorageDirectory(), "Download/_st_an");
+        new Thread(new Runnable() {
+            public void run() {
+                StringBuilder sb = new StringBuilder();
+                int bad = 0;
+                try {
+                    FileOp.delete(base);
+                    File big = new File(base, "big");
+                    writeF(big, "a.bin", 102400);
+                    writeF(big, "b.bin", 102400);
+                    writeF(base, "big.bin", 307200);
+                    writeF(base, "one.txt", 100);
+                    // 放一个回收站样子的目录进去，确认它不计入
+                    writeF(new File(base, ".sextant_trash"), "old.bin", 512000);
+
+                    Scanner.Report rep = Scanner.analyze(base, new AtomicBoolean(false), null);
+                    boolean noTrash = true;
+                    for (Scanner.Row row : rep.dirRows) {
+                        if (".sextant_trash".equals(row.name)) noTrash = false;
+                    }
+                    boolean totalOk = rep.bytes == 512100;
+                    boolean topOk = rep.topFiles.size() > 0
+                            && "big.bin".equals(rep.topFiles.get(0).name)
+                            && rep.topFiles.get(0).size == 307200;
+                    boolean dirOk = rep.dirRows.size() > 0 && "big".equals(rep.dirRows.get(0).name)
+                            && rep.dirRows.get(0).size == 204800;
+                    sb.append("an analyze total=").append(rep.bytes)
+                      .append(" trashExcluded=").append(noTrash)
+                      .append(" top=").append(rep.topFiles.isEmpty() ? "none" : rep.topFiles.get(0).name)
+                      .append(" dirTop=").append(rep.dirRows.isEmpty() ? "none" : rep.dirRows.get(0).name)
+                      .append('\n');
+                    if (!noTrash || !totalOk || !topOk || !dirOk) bad++;
+
+                    // 删文件 → 回收站 → 还原
+                    File vf = new File(base, "big.bin");
+                    int n1 = Trash.moveIn(Collections.singletonList(vf.getAbsolutePath()));
+                    boolean gone1 = !vf.exists();
+                    boolean listed = false;
+                    ArrayList<Trash.Item> back1 = new ArrayList<Trash.Item>();
+                    for (Trash.Item it : Trash.list()) {
+                        if (it.origin.equals(vf.getAbsolutePath())) {
+                            listed = true;
+                            back1.add(it);
+                        }
+                    }
+                    int r1 = Trash.restore(back1);
+                    boolean came1 = vf.exists() && vf.length() == 307200;
+                    sb.append("an file trash=").append(n1).append(" gone=").append(gone1)
+                      .append(" listed=").append(listed).append(" restore=").append(r1)
+                      .append(" back=").append(came1).append('\n');
+                    if (n1 != 1 || !gone1 || !listed || r1 != 1 || !came1) bad++;
+
+                    // 删整个文件夹 → 回收站 → 还原
+                    File vd = new File(base, "big");
+                    int n2 = Trash.moveIn(Collections.singletonList(vd.getAbsolutePath()));
+                    boolean gone2 = !vd.exists();
+                    ArrayList<Trash.Item> back2 = new ArrayList<Trash.Item>();
+                    for (Trash.Item it : Trash.list()) {
+                        if (it.origin.equals(vd.getAbsolutePath())) back2.add(it);
+                    }
+                    int r2 = Trash.restore(back2);
+                    boolean came2 = vd.isDirectory() && new File(vd, "a.bin").exists()
+                            && new File(vd, "b.bin").exists();
+                    sb.append("an dir trash=").append(n2).append(" gone=").append(gone2)
+                      .append(" restore=").append(r2).append(" back=").append(came2).append('\n');
+                    if (n2 != 1 || !gone2 || r2 != 1 || !came2) bad++;
+
+                    // 删完再分析一遍：两项都回来了，总数不变
+                    Scanner.Report rep2 = Scanner.analyze(base, new AtomicBoolean(false), null);
+                    boolean afterOk = rep2.bytes == 512100 && rep2.topFiles.size() > 0
+                            && "big.bin".equals(rep2.topFiles.get(0).name);
+                    sb.append("an rescan total=").append(rep2.bytes)
+                      .append(" top=").append(rep2.topFiles.isEmpty() ? "none" : rep2.topFiles.get(0).name)
+                      .append('\n');
+                    if (!afterOk) bad++;
+                } catch (Throwable t) {
+                    bad++;
+                    sb.append("an EX ").append(t.getClass().getSimpleName()).append('\n');
+                }
+                FileOp.delete(base);
+                sb.append("an ").append(bad == 0 ? "ALL PASS" : ("FAIL " + bad));
+                android.util.Log.i("SextantSelfTest", sb.toString());
+            }
+        }).start();
+    }
+
+    private static void writeF(File dir, String name, int bytes) throws java.io.IOException {
+        dir.mkdirs();
+        byte[] b = new byte[bytes];
+        for (int i = 0; i < bytes; i++) b[i] = (byte) (i * 31 + name.length());
+        java.io.FileOutputStream o = new java.io.FileOutputStream(new File(dir, name));
+        try { o.write(b); } finally { o.close(); }
     }
 
     @Override

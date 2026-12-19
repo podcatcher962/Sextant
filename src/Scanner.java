@@ -69,6 +69,7 @@ public final class Scanner {
 
         for (File c : kids) {
             if (cancel.get()) { r.canceled = true; break; }
+            if (isTrash(c)) continue;
             if (c.isDirectory()) {
                 long s = sumTree(c, r, cancel, tick, big, seen);
                 r.dirRows.add(new Row(c, s));
@@ -115,6 +116,7 @@ public final class Scanner {
             if (f.idx < f.kids.length) {
                 File c = f.kids[f.idx++];
                 if (c.isDirectory()) {
+                    if (isTrash(c)) continue;
                     Frame nf = new Frame();
                     nf.d = c;
                     st.push(nf);
@@ -146,6 +148,11 @@ public final class Scanner {
             });
             while (big.size() > 200) big.remove(big.size() - 1);
         }
+    }
+
+    /** 回收站目录不算进存储分析、也不参与查重——它有单独的页面。 */
+    private static boolean isTrash(File f) {
+        return f != null && ".sextant_trash".equals(f.getName());
     }
 
     private static String canon(File f) {
@@ -231,8 +238,9 @@ public final class Scanner {
             File[] kids = d.listFiles();
             if (kids == null) continue;
             for (File c : kids) {
-                if (c.isDirectory()) st.push(c);
-                else out.add(c);
+                if (c.isDirectory()) {
+                    if (!isTrash(c)) st.push(c);
+                } else out.add(c);
             }
             if (tick != null && (out.size() % 256) == 0) tick.on(out.size(), 0);
         }
