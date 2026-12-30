@@ -16,7 +16,7 @@ choice is remembered; the first launch follows the system language. Three appear
 ## What it does
 
 - Browse internal storage, folders first, sorted by name / size / date / type, ascending or
-  descending
+  descending; each folder row shows how many items are inside
 - **History**: folders you open are kept in a list, most recent first (up to 40), reachable from
   `⋮ → History` — one tap jumps back, and Clear history in the same dialog wipes it
 - **Sorting is remembered per folder**: change it in one folder and only that folder keeps it;
@@ -90,7 +90,10 @@ choice is remembered; the first launch follows the system language. Three appear
 - **Network storage**: SMB / WebDAV / FTP / SFTP — list, download, upload, new folder, rename,
   delete, with the same feel as local. Credentials stay on the device
 - **Archives**: tap a `.zip`, `.rar`, `.tar` or `.tar.gz` (`.tgz`) to look inside without
-  extracting; extract to a folder of the same name; entries containing `../` are refused.
+  extracting; one level at a time (folders first), tap a folder to enter and Back to go up, with an
+  item count on every folder row; ZIP names are read as UTF-8 or GBK whichever fits — even mixed
+  within one archive — so Chinese names no longer come out garbled; extract to a folder of the
+  same name; entries containing `../` are refused.
   tar and tar.gz are parsed by the app itself — no library shipped for them — with GNU long names
   and pax extensions handled, so Chinese names and deep paths stay intact
 - **Password-protected archives**: encrypted ZIP / RAR ask once, the password stays in memory only.
@@ -102,6 +105,33 @@ choice is remembered; the first launch follows the system language. Three appear
   session, and never touches the internet. Keeps running when you switch apps
 
 ## Version history
+
+### 1.8.1 (2026-12-30)
+
+**Folder rows show how many items they hold; Chinese names inside archives are no longer
+garbled, and opening one no longer spills every path at once.**
+
+Two points raised by a user on Xiaohongshu:
+
+- **Item count on folder rows**: every folder row in the file list now reads "Folder · 8 items" —
+  direct children only, an empty folder says "0 items", the same idea as the stock file manager
+- **Garbled names in archives**: Chinese ZIP entry names are usually GBK bytes without the UTF-8
+  flag, but the previous version decoded everything as UTF-8 — names came out as question marks
+  both in the list and after extraction. One archive often mixes both (emoji folders are UTF-8,
+  the rest GBK). Now each entry is decoded on its own: Unicode Path extra field (written by 7-Zip
+  and others) → strict UTF-8 → GBK when that fails; listing and extraction share the same decoder
+- **No more flat archive listing**: every entry used to be laid out with its full path, which
+  reads as a pile of files once nesting gets deep. Now only the current level is listed — folders
+  first, files after; tap a folder to enter, the back arrow or system Back goes up; the line under
+  the title shows where you are inside the archive, and the bottom bar shows "N items · M files ·
+  size" for this level. Archives without explicit directory entries are split into levels from
+  the paths themselves
+
+**Measured on device** (22122RK93C, Android 14): APK 877,409 B (856.8 KB), versionCode 18100.
+Synthetic test archive (16 entries, GBK and UTF-8 mixed, emoji folder name, four levels deep, plus
+a GBK-only archive with no directory entries): all listed and extracted names correct;
+`--ez selftest true`: `zip listed=16 out=9 files=9 bytes=1271861 ALL PASS`; folder counts,
+level-by-level browsing, path line and count bar checked on screen.
 
 ### 1.8.0 (2026-12-19)
 
@@ -513,6 +543,8 @@ adb shell am start -n cn.lanlan.sextant/.MainActivity --es dir /sdcard --es sear
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page net \
   --es quick '1|127.0.0.1|8099|/|lan|sextant||1'
 # archives: --ez selftest true extracts to _selftest_out and logs the result
+# screenshot hook: open the archive straight at a sub-folder (MIUI blocks input tap)
+#   am start ... --es page zip --es path /sdcard/Download/x.zip --es sub 'a/b/'
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip \
   --es path /sdcard/Download/x.zip --ez selftest true
 # file-operation self-test: copy, name clash, move, bin in and out, zip, rename rules,

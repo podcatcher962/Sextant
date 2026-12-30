@@ -49,6 +49,13 @@ public class ArchiveActivity extends Activity {
 
     private File src;
     private final ArrayList<Entry> items = new ArrayList<Entry>();
+    /** 压缩包里列出来的全部条目（名字已统一成正斜杠、带层级）。 */
+    private final ArrayList<Entry> all = new ArrayList<Entry>();
+    /** 当前看的是哪一层："" = 根，其余形如 "a/b/"。 */
+    private String curDir = "";
+    /** 调试/截图入口：--es sub "a/b/" 读完直接进到这一层（MIUI 拦 input tap，点不了）。 */
+    private String pendingSub = "";
+    private TextView tvSub;
     private EntryAdapter adapter;
     private TextView tvTitle, tvCount;
     private ListView list;
@@ -89,6 +96,10 @@ public class ArchiveActivity extends Activity {
             return;
         }
         pass = getIntent() == null ? null : getIntent().getStringExtra("pass");
+        if (getIntent() != null && getIntent().getStringExtra("sub") != null) {
+            pendingSub = normName(getIntent().getStringExtra("sub"));
+            if (pendingSub.length() > 0 && !pendingSub.endsWith("/")) pendingSub = pendingSub + "/";
+        }
         setContentView(build());
         openArchive();
         // 自测入口：--es page zip --es path <包> --es selftest 1
@@ -101,6 +112,22 @@ public class ArchiveActivity extends Activity {
                 public void run() { extractTo(new File(src.getParentFile(), "_exttest_out")); }
             }, 1200);
         }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (curDir.length() > 0) {
+            goUp();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    /** 上一层。 */
+    private void goUp() {
+        String p = curDir.substring(0, curDir.length() - 1);
+        int k = p.lastIndexOf('/');
+        showDir(k >= 0 ? p.substring(0, k + 1) : "");
     }
 
     private void selfTest() {
@@ -121,7 +148,7 @@ public class ArchiveActivity extends Activity {
                     else n = unzip(dest);
                     long[] acc = new long[]{0, 0};   // 文件数 / 字节数
                     walk(dest, acc);
-                    android.util.Log.i(tag, kind + " listed=" + items.size()
+                    android.util.Log.i(tag, kind + " listed=" + all.size()
                             + " out=" + n + " files=" + acc[0] + " bytes=" + acc[1]
                             + (n == acc[0] ? " ALL PASS" : " COUNT MISMATCH"));
                 } catch (Exception e) {
@@ -171,7 +198,8 @@ public class ArchiveActivity extends Activity {
 
         bar.addView(iconBtn("back", Ui.INK, new View.OnClickListener() {
             public void onClick(View v) {
-                finish();
+                if (curDir.length() > 0) goUp();
+                else finish();
             }
         }));
 
@@ -190,14 +218,14 @@ public class ArchiveActivity extends Activity {
         tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         col.addView(tvTitle);
 
-        TextView sub = new TextView(this);
-        sub.setText(Ui.size(src.length()) + " · " + extName());
-        sub.setTextSize(11f);
-        sub.setTextColor(Ui.DIM);
+        tvSub = new TextView(this);
+        tvSub.setText(Ui.size(src.length()) + " · " + extName());
+        tvSub.setTextSize(11f);
+        tvSub.setTextColor(Ui.DIM);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(WC, WC);
         slp.topMargin = Ui.dp(this, 2);
-        sub.setLayoutParams(slp);
-        col.addView(sub);
+        tvSub.setLayoutParams(slp);
+        col.addView(tvSub);
         bar.addView(col);
 
         bar.addView(Ui.langPill(this));
@@ -222,7 +250,9 @@ public class ArchiveActivity extends Activity {
         list.setAdapter(adapter);
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> p, View v, int i, long id) {
-                toast(items.get(i).name);
+                Entry e = items.get(i);
+                if (e.dir) showDir(e.path());
+                else toast(e.name);
             }
         });
         stage.addView(list, new FrameLayout.LayoutParams(MP, MP));
@@ -308,10 +338,10 @@ public class ArchiveActivity extends Activity {
                         try {
                             List<FileHeader> hs = a.getFileHeaders();
                             for (FileHeader h : hs) {
-                                String nm = h.getFileName();
-                                if (nm == null) continue;
-                                nm = nm.replace('\\', '/');
+                                String nm = normName(h.getFileName());
+                                if (nm.length() == 0) continue;
                                 boolean dir = h.isDirectory() || nm.endsWith("/");
+                                if (dir && !nm.endsWith("/")) nm = nm + "/";
                                 long sz = h.getFullUnpackSize();
                                 long mt = h.getMTime() == null ? 0 : h.getMTime().getTime();
                                 out.add(Entry.of(nm, nm, dir, dir ? -1 : sz, mt));
@@ -323,10 +353,10 @@ public class ArchiveActivity extends Activity {
                         // 先自己读中央目录：Android 的 ZipFile 一见加密标志就整包拒绝
                         java.util.HashMap<String, ZipCrypt.Meta> meta = ZipCrypt.read(src);
                         if (!meta.isEmpty()) {
-                            ArrayList<String> names = new ArrayList<String>(meta.keySet());
-                            java.util.Collections.sort(names);
-                            for (String nm : names) {
-                                ZipCrypt.Meta m2 = meta.get(nm);
+                            for (String raw : meta.keySet()) {
+                                ZipCrypt.Meta m2 = meta.get(raw);
+                                String nm = normName(raw);
+                                if (nm.length() == 0) continue;
                                 boolean dir = nm.endsWith("/");
                                 out.add(Entry.of(nm, nm, dir, dir ? -1 : m2.size,
                                         ZipCrypt.mtime(m2.dosDate, m2.dosTime)));
@@ -339,8 +369,12 @@ public class ArchiveActivity extends Activity {
                         ArrayList<Tar.Item> ts = Tar.list(src);
                         for (int i = 0; i < ts.size(); i++) {
                             Tar.Item it = ts.get(i);
-                            out.add(Entry.of(it.name, it.name, it.dir,
-                                    it.dir ? -1 : it.size, it.mtime));
+                            String nm = normName(it.name);
+                            if (nm.length() == 0) continue;
+                            boolean dir = it.dir || nm.endsWith("/");
+                            if (dir && !nm.endsWith("/")) nm = nm + "/";
+                            out.add(Entry.of(nm, nm, dir,
+                                    dir ? -1 : it.size, it.mtime));
                         }
                     } else {
                         err = L.t("这一版认 ZIP、RAR、TAR、TAR.GZ。7z 请用别的应用打开。", "This version reads ZIP, RAR, TAR and TAR.GZ. Open 7z with another app.");
@@ -363,23 +397,30 @@ public class ArchiveActivity extends Activity {
                 final String ferr = err;
                 ui(new Runnable() {
                     public void run() {
-                        items.clear();
-                        items.addAll(out);
-                        adapter.setData(items);
-                        list.setVisibility(View.VISIBLE);
-                        status.setVisibility(out.isEmpty() && ferr != null ? View.VISIBLE : View.GONE);
-                        if (ferr != null) statusText.setText(L.t("打不开：\n", "Can't open:\n") + ferr);
-                        long total = 0;
-                        int files = 0;
-                        for (Entry e : out) {
-                            if (!e.dir) {
-                                files++;
-                                if (e.size > 0) total += e.size;
-                            }
+                        all.clear();
+                        all.addAll(out);
+                        if (ferr != null && out.isEmpty()) {
+                            list.setVisibility(View.GONE);
+                            status.setVisibility(View.VISIBLE);
+                            statusText.setText(L.t("打不开：\n", "Can't open:\n") + ferr);
+                            tvCount.setText("");
+                            return;
                         }
-                        tvCount.setText(L.t(out.size() + " 项 · " + files + " 个文件",
-                                        out.size() + " items · " + files + " files")
-                                + " · " + Ui.size(total));
+                        if (out.isEmpty()) {
+                            list.setVisibility(View.GONE);
+                            status.setVisibility(View.VISIBLE);
+                            statusText.setText(L.t("压缩包是空的", "This archive is empty"));
+                            tvCount.setText("");
+                            return;
+                        }
+                        list.setVisibility(View.VISIBLE);
+                        status.setVisibility(View.GONE);
+                        showDir("");
+                        if (pendingSub.length() > 0) {
+                            String d = pendingSub;
+                            pendingSub = "";
+                            showDir(d);
+                        }
                     }
                 });
             }
@@ -548,17 +589,153 @@ public class ArchiveActivity extends Activity {
     }
 
     private void listZipByJava(ArrayList<Entry> out) throws Exception {
+        // zip64 这种自己读不了的，退回系统实现。系统默认按 UTF-8 解名字，
+        // 碰上没打 UTF-8 标志的 GBK 包会整批出 U+FFFD —— 那就换 GBK 再读一次。
         ZipFile z = new ZipFile(src);
+        ArrayList<Entry> tmp = new ArrayList<Entry>();
         try {
-            Enumeration<? extends ZipEntry> en = z.entries();
-            while (en.hasMoreElements()) {
-                ZipEntry e = en.nextElement();
-                String nm = e.getName();
-                boolean dir = e.isDirectory() || nm.endsWith("/");
-                out.add(Entry.of(nm, nm, dir, dir ? -1 : e.getSize(), e.getTime()));
-            }
+            fillZip(z, tmp);
         } finally {
             z.close();
+        }
+        boolean bad = false;
+        for (Entry e : tmp) {
+            if (e.name.indexOf('\uFFFD') >= 0) { bad = true; break; }
+        }
+        if (bad) {
+            ZipFile z2 = new ZipFile(src, java.nio.charset.Charset.forName("GBK"));
+            try {
+                tmp.clear();
+                fillZip(z2, tmp);
+            } finally {
+                z2.close();
+            }
+        }
+        out.addAll(tmp);
+    }
+
+    private void fillZip(ZipFile z, ArrayList<Entry> out) throws Exception {
+        Enumeration<? extends ZipEntry> en = z.entries();
+        while (en.hasMoreElements()) {
+            ZipEntry e = en.nextElement();
+            String nm = normName(e.getName());
+            if (nm.length() == 0) continue;
+            boolean dir = e.isDirectory() || nm.endsWith("/");
+            if (dir && !nm.endsWith("/")) nm = nm + "/";
+            out.add(Entry.of(nm, nm, dir, dir ? -1 : e.getSize(), e.getTime()));
+        }
+    }
+
+    // ------------------------------------------------------------ 分层看
+
+    /** 文件名统一成正斜杠、去掉开头的 ./ 和 /。 */
+    static String normName(String nm) {
+        if (nm == null) return "";
+        nm = nm.replace('\\', '/');
+        while (nm.startsWith("./")) nm = nm.substring(2);
+        while (nm.startsWith("/")) nm = nm.substring(1);
+        return nm;
+    }
+
+    private static void bump(java.util.HashMap<String, Integer> m, String k) {
+        Integer v = m.get(k);
+        m.put(k, v == null ? 1 : v + 1);
+    }
+
+    /** 登记一个文件夹（它自己），顺手给它父目录的项数 +1。 */
+    private static void regDir(String d, java.util.HashSet<String> seen,
+                               java.util.HashMap<String, Integer> cnt) {
+        if (d.length() == 0 || !seen.add(d)) return;
+        int k = d.lastIndexOf('/');
+        bump(cnt, k >= 0 ? d.substring(0, k + 1) : "");
+    }
+
+    /**
+     * 只列出 dir 这一层的直接子项：子文件夹在前、文件在后，各自按名字排。
+     * 以前是把压缩包里所有条目连完整路径一起平铺出来，层级一深就是「一堆文件」；
+     * 现在点文件夹下一层、按返回键上一层，文件夹行上带「N 项」。
+     */
+    private void showDir(String dir) {
+        curDir = dir;
+        java.util.HashSet<String> seen = new java.util.HashSet<String>();
+        java.util.HashMap<String, Integer> cnt = new java.util.HashMap<String, Integer>();
+        java.util.HashMap<String, Long> dmt = new java.util.HashMap<String, Long>();
+        java.util.HashMap<String, Long> dmax = new java.util.HashMap<String, Long>();
+        for (Entry e : all) {
+            String noSlash = e.dir && e.name.endsWith("/")
+                    ? e.name.substring(0, e.name.length() - 1) : e.name;
+            if (noSlash.length() == 0) continue;
+            int from = 0, idx;
+            while ((idx = noSlash.indexOf('/', from)) > 0) {
+                String anc = noSlash.substring(0, idx);
+                regDir(anc, seen, cnt);
+                Long cur = dmax.get(anc);
+                if (cur == null || e.mtime > cur) dmax.put(anc, e.mtime);
+                from = idx + 1;
+            }
+            if (e.dir) {
+                regDir(noSlash, seen, cnt);
+                if (e.mtime > 0) dmt.put(noSlash, e.mtime);
+            } else {
+                int k = noSlash.lastIndexOf('/');
+                if (k >= 0) {
+                    String par = noSlash.substring(0, k);
+                    Long cur = dmax.get(par);
+                    if (cur == null || e.mtime > cur) dmax.put(par, e.mtime);
+                }
+                bump(cnt, k >= 0 ? noSlash.substring(0, k + 1) : "");
+            }
+        }
+
+        ArrayList<Entry> ds = new ArrayList<Entry>();
+        ArrayList<Entry> fsList = new ArrayList<Entry>();
+        for (String dpath : seen) {
+            int k = dpath.lastIndexOf('/');
+            String parent = k >= 0 ? dpath.substring(0, k + 1) : "";
+            if (!parent.equals(dir)) continue;
+            String base = dpath.substring(dir.length());
+            Integer c = cnt.get(dpath + "/");
+            Long mt = dmt.get(dpath);
+            if (mt == null || mt <= 0) mt = dmax.get(dpath);   // 没有目录项时用里面最新的文件时间
+            Entry e = Entry.of(base, dir + base + "/", true, -1, mt == null ? 0 : mt);
+            e.count = c == null ? 0 : c;
+            ds.add(e);
+        }
+        long total = 0;
+        for (Entry e : all) {
+            if (e.dir) continue;
+            int k = e.name.lastIndexOf('/');
+            String parent = k >= 0 ? e.name.substring(0, k + 1) : "";
+            if (!parent.equals(dir)) continue;
+            fsList.add(Entry.of(e.name.substring(dir.length()), e.name, false, e.size, e.mtime));
+            if (e.size > 0) total += e.size;
+        }
+        java.util.Comparator<Entry> byName = new java.util.Comparator<Entry>() {
+            public int compare(Entry a, Entry b) {
+                return a.name.compareToIgnoreCase(b.name);
+            }
+        };
+        java.util.Collections.sort(ds, byName);
+        java.util.Collections.sort(fsList, byName);
+
+        items.clear();
+        items.addAll(ds);
+        items.addAll(fsList);
+        adapter.setData(items);
+        final ListView lv = list;
+        lv.post(new Runnable() {
+            public void run() { lv.setSelection(0); }
+        });
+
+        tvSub.setText(curDir.length() == 0
+                ? Ui.size(src.length()) + " · " + extName()
+                : curDir.substring(0, curDir.length() - 1).replace("/", " › "));
+        if (items.isEmpty()) {
+            tvCount.setText(L.t("这一层是空的", "This folder is empty"));
+        } else {
+            tvCount.setText(L.t(items.size() + " 项 · " + fsList.size() + " 个文件",
+                            items.size() + " items · " + fsList.size() + " files")
+                    + " · " + Ui.size(total));
         }
     }
 

@@ -450,6 +450,8 @@ public class MainActivity extends Activity {
             a.putExtra("exttest", getIntent() != null && getIntent().getBooleanExtra("exttest", false));
             // 自测入口：--es pass 密码，验证加密压缩包那条路
             a.putExtra("pass", getIntent() == null ? null : getIntent().getStringExtra("pass"));
+            // 截图入口：--es sub "a/b/" 读完直接进到压缩包里的这一层（MIUI 拦 input tap）
+            a.putExtra("sub", getIntent() == null ? null : getIntent().getStringExtra("sub"));
             startActivity(a);
         } else if ("text".equals(p)) {
             // 自测入口：--es page text --es path /sdcard/xxx.txt --ez selftest true
@@ -1341,6 +1343,16 @@ public class MainActivity extends Activity {
         return p.replace("/", " › ");
     }
 
+    /** 文件夹里直接有多少项（不进子目录），列表里显示「N 项」；读不了给 -1。 */
+    private static int countIn(File d) {
+        try {
+            String[] ns = d.list();
+            return ns == null ? -1 : ns.length;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
     private void load() {
         final File d = cur;
         final int mode = sortMode;
@@ -1354,7 +1366,9 @@ public class MainActivity extends Activity {
                         for (File f : fs) {
                             try {
                                 if (!showHidden && f.getName().startsWith(".")) continue;
-                                out.add(new Entry(f));
+                                Entry e = new Entry(f);
+                                if (e.dir) e.count = countIn(f);
+                                out.add(e);
                             } catch (Throwable t) { }
                         }
                     }

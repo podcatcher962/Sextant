@@ -5,6 +5,10 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
 import java.util.HashMap;
 import java.util.zip.CRC32;
 import java.util.zip.DataFormatException;
@@ -99,8 +103,9 @@ public final class ZipCrypt {
                 }
                 byte[] nb = new byte[nameLen];
                 raf.readFully(nb);
-                m.name = new String(nb, "UTF-8");
-                if (extraLen > 0) raf.skipBytes(extraLen);
+                byte[] xb = new byte[extraLen];
+                if (extraLen > 0) raf.readFully(xb);
+                m.name = decodeName(nb, m.flags, xb);
                 if (commentLen > 0) raf.skipBytes(commentLen);
                 map.put(m.name, m);
             }
@@ -110,6 +115,59 @@ public final class ZipCrypt {
             try { if (raf != null) raf.close(); } catch (Exception ignored) { }
         }
         return map;
+    }
+
+    /** 严格 UTF-8 解码：有一个字节不合法就返回 null。 */
+    private static String utf8Strict(byte[] b) {
+        try {
+            return Charset.forName("UTF-8").newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(b)).toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * 压缩包里的文件名没有统一编码。带 UTF-8 标志（通用位 bit 11）的是 UTF-8；
+     * Windows 上压的中文包大多是 GBK，却没打这个标志 —— 以前一律按 UTF-8 硬解，
+     * 解出来就是 «EP6.jp4» 那种乱码。
+     *
+     * 顺序：Unicode Path 扩展字段（0x7075，7-Zip 等会写）→ 严格 UTF-8（合法就用，
+     * 纯英文名在这一步就过了）→ 不合法再按 GBK 解。
+     */
+    static String decodeName(byte[] b, int flags, byte[] extra) {
+        if (extra != null) {
+            int i = 0;
+            while (i + 4 <= extra.length) {
+                int id = u16(extra, i);
+                int sz = u16(extra, i + 2);
+                int body = i + 4;
+                if (body + sz > extra.length) break;
+                if (id == 0x7075 && sz >= 5 && (extra[body] & 0xFF) == 1) {
+                    CRC32 crc = new CRC32();
+                    crc.update(b);
+                    if ((int) crc.getValue() == (int) u32(extra, body + 1)) {
+                        byte[] ub = new byte[sz - 5];
+                        System.arraycopy(extra, body + 5, ub, 0, ub.length);
+                        String s = utf8Strict(ub);
+                        if (s != null) return s;
+                    }
+                }
+                i += 4 + sz;
+            }
+        }
+        String s = utf8Strict(b);
+        if (s != null) return s;
+        try {
+            return Charset.forName("GBK").newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(b)).toString();
+        } catch (Exception e) {
+            return new String(b, java.nio.charset.StandardCharsets.UTF_8);
+        }
     }
 
     static boolean encrypted(Meta m) {

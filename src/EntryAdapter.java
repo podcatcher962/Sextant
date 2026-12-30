@@ -124,6 +124,9 @@ public class EntryAdapter extends BaseAdapter {
         String meta;
         if (e.dir) {
             meta = L.t("文件夹", "Folder");
+            if (e.count >= 0) {
+                meta = meta + " · " + L.t(e.count + " 项", e.count + " items");
+            }
         } else {
             String ext = Ui.extOf(e.name);
             meta = Ui.size(e.size);

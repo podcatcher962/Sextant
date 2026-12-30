@@ -14,6 +14,8 @@ public class Entry {
     public final boolean dir;
     public long size;
     public long mtime;
+    /** 文件夹里直接有多少项（不进子目录），列表里「N 项」用；-1 = 没数过（不显示）。 */
+    public int count = -1;
     /** 只在搜索结果里用：相对当前目录的位置，列表第二行显示。 */
     public String sub;
 
