@@ -46,6 +46,11 @@ public class InfoActivity extends Activity {
     private static final String REPO_URL = "https://github.com/podcatcher962/Sextant";
     /** 作者写的全部小工具。和仓库地址一样写死在这里，open() 里还要再过一道白名单 */
     private static final String SITE_URL = "https://podcatcher962.github.io/";
+    /**
+     * 这个软件在软件集里的页面：有说明和「下载 APK」按钮，下载走站点的加速入口，
+     * 国内一般打得开。检查更新发现新版先来这里，GitHub 发布页只作备选。
+     */
+    private static final String SITE_APP_URL = SITE_URL + "sextant/";
     private static final String API_URL = "https://api.github.com/repos/" + REPO + "/releases/latest";
 
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -699,8 +704,12 @@ public class InfoActivity extends Activity {
         }
         Ui.dlg(this)
                 .setTitle(L.t("发现新版本 " + tag, "Version " + tag + " is out"))
-                .setMessage(L.t("请到官方页面下载安装包。", "Get the new build from the official page."))
-                .setPositiveButton(L.t("去下载", "Get it"), new DialogInterface.OnClickListener() {
+                .setMessage(L.t("建议走「快速下载」：打开软件集里这一页，点上面的下载按钮（走加速入口，国内一般打得开）。\nGitHub 官方发布页作备选，打不开或太慢时再换它。",
+                        "Use “Quick download” first: it opens this app’s page on the site, where the download button goes through an accelerated mirror and usually works from mainland China.\nThe GitHub release page is the fallback if the site is slow or unreachable."))
+                .setPositiveButton(L.t("快速下载", "Quick download"), new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) { open(SITE_APP_URL); }
+                })
+                .setNeutralButton(L.t("GitHub 官方页", "GitHub page"), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) { open(REPO_URL + "/releases/latest"); }
                 })
                 .setNegativeButton(L.t("稍后", "Later"), null)

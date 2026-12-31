@@ -106,6 +106,37 @@ choice is remembered; the first launch follows the system language. Three appear
 
 ## Version history
 
+### 1.8.2 (2026-12-31)
+
+**Video thumbnails are no longer a black square: films that open on black now get their title card, and anything else gets a frame you can actually see.**
+
+A user on Xiaohongshu reported that some videos had thumbnails and some showed only a black
+block. They were not failing to decode: the app always took the frame at 1 second via the
+nearest keyframe, and films and series often open on several seconds (sometimes more) of black —
+so the thumbnail was a frame from that black opening and looked like no cover at all.
+
+- **Look for the title card first**: sample the opening (up to the first 3 minutes); a frame whose
+  outer ring is a single colour and that has barely changed 0.8 seconds later is taken as a title
+  or caption card. If no keyframe lands on it, a few points are probed with exact frames
+- **Fallback**: the first opening frame that is not black (skipping black, white and dark fade-in
+  frames); only an all-black video falls back to the 1-second frame
+- **Ask the system when decoding fails**: if the app cannot pull a frame (a few HDR or uncommon
+  codecs), it falls back to the system media library's thumbnail
+- **Faster**: decode threads 2 → 3 with last-in-first-out order (rows on screen come first);
+  a file that failed is not retried for 30 seconds, so one bad file cannot tie up the pool
+- **Fresh cache directory**: old cached thumbnails include black covers, so they are re-made after
+  the update (the old folder is cleaned up)
+- **Update check opens the page that loads in mainland China**: "Quick download" opens this app's
+  page on the site (download goes through an accelerated mirror); the GitHub release page sits
+  next to it as the fallback
+
+**Measured on device** (22122RK93C, Android 14): APK 877,409 B (856.8 KB), versionCode 18200.
+Synthetic clips: black 4 s then a title card → thumbnail is the title card; title card only at
+25 s → still the title card; all-footage clip → a normal frame; 10 minutes of pure black → black
+frame fallback; H.264 / HEVC / 10-bit / 4K / rotated all produce thumbnails; corrupt and 0-byte
+files are not retried for 30 seconds; the About → Check for updates dialog was checked on screen
+(Quick download / GitHub page / Later).
+
 ### 1.8.1 (2026-12-30)
 
 **Folder rows show how many items they hold; Chinese names inside archives are no longer
