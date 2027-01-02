@@ -69,6 +69,8 @@ public class MainActivity extends Activity {
     private boolean showHidden;
 
     private LinearLayout permBanner;
+    /** 卷入口行：在存储卷根上显示「另一个卷」（内部存储 ↔ SD 卡），点一下切过去。 */
+    private LinearLayout volBox;
     private LinearLayout bottomBar;
     private LinearLayout pasteBar;
     private TextView pasteInfo;
@@ -389,6 +391,15 @@ public class MainActivity extends Activity {
                 }
             }, 800);
         }
+        // 自测入口：--ez volopen true 直接走「从内部存储根点 SD 卡那一行进去」这条路
+        if (getIntent() != null && getIntent().getBooleanExtra("volopen", false)) {
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    ArrayList<File> ex = Volumes.external(MainActivity.this);
+                    if (!ex.isEmpty()) open(ex.get(0));
+                }
+            }, 900);
+        }
         // 截图入口：--ez hash true 对第一项算校验和
         if (getIntent() != null && getIntent().getBooleanExtra("hash", false)) {
             ui.postDelayed(new Runnable() {
@@ -561,6 +572,7 @@ public class MainActivity extends Activity {
             open(start.isDirectory() ? start : Environment.getExternalStorageDirectory());
         }
         refreshTabs();
+        refreshVolBox();
     }
 
     // ---------------------------------------------------------------- 权限
@@ -635,6 +647,13 @@ public class MainActivity extends Activity {
 
         permBanner = makePermBanner();
         root.addView(permBanner);
+
+        // 卷入口行放在列表上面（不用 ListView 的 header：header 会让每一项的
+        // position 全部偏 1，多选、滚动还原、自测里的下标都要跟着改）。
+        volBox = new LinearLayout(this);
+        volBox.setOrientation(LinearLayout.VERTICAL);
+        volBox.setVisibility(View.GONE);
+        root.addView(volBox);
 
         adapter = new EntryAdapter(this);
         loadFavs();
@@ -901,8 +920,14 @@ public class MainActivity extends Activity {
 
         TextView t = new TextView(this);
         String tp = tabs.at(i);
-        String name = ("/sdcard".equals(tp) || "/storage/emulated/0".equals(tp))
-                ? L.t("内部存储", "Internal storage") : labelOf(new File(tp));
+        String name;
+        if ("/sdcard".equals(tp) || "/storage/emulated/0".equals(tp)) {
+            name = L.t("内部存储", "Internal storage");
+        } else if (Volumes.isExternalRoot(new File(tp))) {
+            name = L.t("SD 卡", "SD card");
+        } else {
+            name = labelOf(new File(tp));
+        }
         t.setText(name);
         t.setTextSize(12f);
         t.setTextColor(on ? Ui.ACCENT : Ui.SUB);
@@ -1016,7 +1041,9 @@ public class MainActivity extends Activity {
         b.setVisibility(View.GONE);
 
         TextView t = new TextView(this);
-        t.setText(L.t("需要「所有文件访问权限」才能看到文件", "'All files access' is needed to show your files"));
+        t.setText(Build.VERSION.SDK_INT >= 30
+                ? L.t("需要「所有文件访问权限」才能看到文件", "'All files access' is needed to show your files")
+                : L.t("需要「存储权限」才能看到文件", "Storage permission is needed to show your files"));
         t.setTextSize(13f);
         t.setTextColor(Ui.WARN_INK);
         t.setLayoutParams(new LinearLayout.LayoutParams(0, WC, 1f));
@@ -1131,6 +1158,108 @@ public class MainActivity extends Activity {
                 : L.t("已复制 " + clip.size() + " 项", "Copied " + clip.size() + " items"));
     }
 
+    // ---------------------------------------------------------------- 存储卷（内部存储 / SD 卡）
+
+    /**
+     * 卷入口行。只在存储卷的根上出现：在内部存储根时列出手里的 SD 卡，
+     * 在 SD 卡根时列出内部存储（多张卡彼此也列）。别的目录、搜索里、多选里、分类里都不显示。
+     *
+     * 1.8.3 之前只认内部存储这一个根，卡插着也进不去；现在从根上这一行切过去。
+     */
+    private void refreshVolBox() {
+        if (volBox == null) return;
+        volBox.removeAllViews();
+        boolean atRoot = cur != null && !inSearch && !selecting && catType < 0
+                && Volumes.isRoot(cur);
+        if (!atRoot) { volBox.setVisibility(View.GONE); return; }
+        ArrayList<File> others = new ArrayList<File>();
+        String cp = cur.getAbsolutePath();
+        String ip = Environment.getExternalStorageDirectory().getAbsolutePath();
+        if (!cp.equals(ip)) others.add(new File(ip));
+        others.addAll(Volumes.external(this));
+        int added = 0;
+        for (int i = 0; i < others.size(); i++) {
+            File v = others.get(i);
+            if (v.getAbsolutePath().equals(cp)) continue;
+            if (added > 0) volBox.addView(hairline());
+            volBox.addView(makeVolRow(v));
+            added++;
+        }
+        if (added == 0) { volBox.setVisibility(View.GONE); return; }
+        volBox.addView(hairline());
+        volBox.setVisibility(View.VISIBLE);
+    }
+
+    /** 卷入口的一行：图标 + 卷名 + 一句说明 + ›。点一下切到那个卷的根。 */
+    private View makeVolRow(final File vol) {
+        final boolean ext = Volumes.isExternalRoot(vol);
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setBackgroundColor(Ui.BG2);
+        r.setPadding(Ui.dp(this, 16), Ui.dp(this, 11), Ui.dp(this, 16), Ui.dp(this, 11));
+        r.setMinimumHeight(Ui.dp(this, 64));
+
+        ImageView ic = new ImageView(this);
+        int isz = Ui.dp(this, 40);
+        ic.setLayoutParams(new LinearLayout.LayoutParams(isz, isz));
+        ic.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        ic.setImageBitmap(Ui.icon(this, ext ? "SD" : "storage", true));
+        r.addView(ic);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, WC, 1f);
+        clp.leftMargin = Ui.dp(this, 14);
+        col.setLayoutParams(clp);
+
+        TextView name = new TextView(this);
+        name.setText(ext ? L.t("SD 卡", "SD card") : L.t("内部存储", "Internal storage"));
+        name.setTextSize(16f);
+        name.setTextColor(Ui.INK);
+        name.setSingleLine(true);
+        name.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        col.addView(name);
+
+        TextView meta = new TextView(this);
+        meta.setText(ext
+                ? vol.getName() + L.t(" · 点这里看存储卡里的文件", " · tap to browse the card")
+                : L.t("点这里回到内部存储", "tap to go back to internal storage"));
+        meta.setTextSize(12f);
+        meta.setTextColor(Ui.SUB);
+        meta.setSingleLine(true);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(WC, WC);
+        mlp.topMargin = Ui.dp(this, 3);
+        meta.setLayoutParams(mlp);
+        col.addView(meta);
+        r.addView(col);
+
+        TextView arrow = new TextView(this);
+        arrow.setText("›");
+        arrow.setTextSize(18f);
+        arrow.setTextColor(Ui.DIM);
+        r.addView(arrow);
+
+        r.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (!vol.isDirectory() || !vol.canRead()) {
+                    toast(L.t("这个存储卡现在读不了，检查一下有没有插好",
+                            "That card cannot be read right now — check that it is seated"));
+                    refreshVolBox();
+                    return;
+                }
+                open(vol);
+            }
+        });
+        return r;
+    }
+
+    /** 「全部存储」搜索以当前所在的卷为界：在 SD 卡里就搜整张卡，否则搜内部存储。 */
+    private File searchRoot() {
+        File r = cur == null ? null : Volumes.rootOf(cur);
+        return r != null ? r : Environment.getExternalStorageDirectory();
+    }
+
     private View hairline() {
         View v = new View(this);
         v.setBackgroundColor(Ui.LINE);
@@ -1238,6 +1367,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateHeader() {
+        refreshVolBox();
         if (catType >= 0) {
             String t = L.t(CAT_ZH[catType], CAT_EN[catType]);
             if (lastCount >= 0) t = t + " · " + lastCount + L.t(" 项", " items");
@@ -1249,9 +1379,14 @@ public class MainActivity extends Activity {
             return;
         }
         if (cur == null) return;
-        String n = cur.getName();
-        if (n.length() == 0) n = cur.getAbsolutePath();
-        if ("0".equals(n)) n = L.t("内部存储", "Internal storage");
+        String n;
+        if (Volumes.isRoot(cur)) {
+            n = Volumes.label(cur);
+        } else {
+            n = cur.getName();
+            if (n.length() == 0) n = cur.getAbsolutePath();
+            if ("0".equals(n)) n = L.t("内部存储", "Internal storage");
+        }
         tvTitle.setText(n);
         // 到卷根就没有「上一层」了。这里不留一个能点退出的箭头——
         // 退应用交给系统回退键，跟大多数文件管理器一致，也不怕误触。
@@ -1317,21 +1452,19 @@ public class MainActivity extends Activity {
     /** 从存储根（或 /）到当前目录的一串祖先，用来铺面包屑。 */
     private ArrayList<File> chain(File d) {
         ArrayList<File> out = new ArrayList<File>();
-        File root = Environment.getExternalStorageDirectory();
-        String rp = root.getAbsolutePath();
-        String dp = d.getAbsolutePath();
-        File stop = (dp.equals(rp) || dp.startsWith(rp + "/")) ? root : new File("/");
+        File root = Volumes.rootOf(d);
+        if (root == null) root = new File("/");
         File f = d;
         while (f != null) {
             out.add(0, f);
-            if (f.equals(stop)) break;
+            if (f.equals(root)) break;
             f = f.getParentFile();
         }
         return out;
     }
 
     private String labelOf(File f) {
-        if (f.equals(Environment.getExternalStorageDirectory())) return L.t("内部存储", "Internal storage");
+        if (Volumes.isRoot(f)) return Volumes.label(f);
         String n = f.getName();
         return n.length() == 0 ? "/" : n;
     }
@@ -1339,7 +1472,12 @@ public class MainActivity extends Activity {
     private String prettyPath(File f) {
         String p = f.getAbsolutePath();
         String root = Environment.getExternalStorageDirectory().getAbsolutePath();
-        if (p.startsWith(root)) p = L.t("内部存储", "Internal storage") + p.substring(root.length());
+        if (p.startsWith(root)) {
+            p = L.t("内部存储", "Internal storage") + p.substring(root.length());
+        } else {
+            File vr = Volumes.rootOf(f);
+            if (vr != null) p = Volumes.label(vr) + p.substring(vr.getAbsolutePath().length());
+        }
         return p.replace("/", " › ");
     }
 
@@ -1562,12 +1700,13 @@ public class MainActivity extends Activity {
         if (selecting) exitSelect();   // 别让多选和搜索叠在一起
         rememberScroll();              // 搜完退出来还停在原来那一屏
         inSearch = true;
+        refreshVolBox();
         normalGroup.setVisibility(View.GONE);
         searchGroup.setVisibility(View.VISIBLE);
         searchStatus.setVisibility(View.VISIBLE);
         syncScope();
         searchStatus.setText(searchAll
-                ? L.t("输入关键词，在整个内部存储里找，可能要久一点", "Type to search all of internal storage — may take a moment")
+                ? L.t("输入关键词，在整个存储里找，可能要久一点", "Type to search all storage — may take a moment")
                 : L.t("输入关键词，在当前文件夹里连子文件夹一起找", "Type to search this folder and its subfolders"));
         searchEdit.setText("");
         lastQuery = "";
@@ -1610,7 +1749,7 @@ public class MainActivity extends Activity {
         if (searchScope == null) return;
         searchScope.setText(searchAll ? L.t("全部存储", "All") : L.t("当前", "Here"));
         searchEdit.setHint(searchAll
-                ? L.t("搜索整个内部存储", "Search all storage")
+                ? L.t("搜索整个存储", "Search all storage")
                 : L.t("搜索当前文件夹", "Search this folder"));
     }
 
@@ -1618,7 +1757,7 @@ public class MainActivity extends Activity {
         if (!inSearch) return;
         if (lastQuery.length() > 0) return;
         searchStatus.setText(searchAll
-                ? L.t("输入关键词，在整个内部存储里找，可能要久一点", "Type to search all of internal storage — may take a moment")
+                ? L.t("输入关键词，在整个存储里找，可能要久一点", "Type to search all storage — may take a moment")
                 : L.t("输入关键词，在当前文件夹里连子文件夹一起找", "Type to search this folder and its subfolders"));
     }
 
@@ -1630,7 +1769,7 @@ public class MainActivity extends Activity {
             return;
         }
         final int gen = ++searchGen;
-        final File base = searchAll ? Environment.getExternalStorageDirectory() : cur;
+        final File base = searchAll ? searchRoot() : cur;
         searchBase = base;
         walkLimit = searchAll ? 900 : 400;
         final boolean hid = showHidden;
@@ -1738,6 +1877,7 @@ public class MainActivity extends Activity {
         bottomBar.setVisibility(View.VISIBLE);
         btnSort.setVisibility(View.GONE);
         refreshPasteBar();
+        refreshVolBox();
     }
 
     private void exitSelect() {

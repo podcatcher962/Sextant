@@ -392,6 +392,11 @@ public class InfoActivity extends Activity {
         c.addView(body(L.t("已经在最外层（内部存储根、SD 卡根）时，左上不再显示箭头——", "At the outermost level (internal storage root, SD card root) the arrow disappears — ")
                 + L.t("退出应用请用手机自己的返回键，免得误触。", "use the phone's back key to leave, so a stray tap cannot close the app.")));
 
+        c.addView(body(L.t("插了存储卡（SD 卡）时，内部存储根最上面会多出一行「SD 卡」，点进去就是卡里的文件；",
+                "With an SD card inserted, an 'SD card' row sits at the top of internal storage — tap it to browse the card; ")
+                + L.t("在 SD 卡根上，同一行换成「内部存储」，点一下就切回来。",
+                      "at the card's root the same row turns into 'Internal storage' to take you back.")));
+
         c.addView(head(L.t("分类浏览", "Browse by type")));
         c.addView(body(L.t("不记得文件放在哪个文件夹时，走「⋮」→ 分类浏览：图片、视频、音频、",
                 "When you cannot recall which folder something was in, use ⋮ → Browse by type: images, videos, audio, ")

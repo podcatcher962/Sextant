@@ -80,7 +80,9 @@ CLASSES = ("cn/lanlan/sextant/MainActivity", "cn/lanlan/sextant/EntryAdapter",
            # 1.4.0：标签页、存储分析、内置查看器、校验和、加密压缩包
            "cn/lanlan/sextant/Tabs", "cn/lanlan/sextant/Scanner",
            "cn/lanlan/sextant/AnalyzeActivity", "cn/lanlan/sextant/ViewerActivity",
-           "cn/lanlan/sextant/Hash", "cn/lanlan/sextant/ZipCrypt")
+           "cn/lanlan/sextant/Hash", "cn/lanlan/sextant/ZipCrypt",
+           # 1.8.3：存储卷（内部存储 / SD 卡）
+           "cn/lanlan/sextant/Volumes")
 
 
 def dec(b):

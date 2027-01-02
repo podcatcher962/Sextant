@@ -2,7 +2,7 @@
 
 **English** ｜ [简体中文](README.zh-CN.md)
 
-A local file manager for Android. Plain Java, no third-party UI libraries, APK around 853 KB
+A local file manager for Android. Plain Java, no third-party UI libraries, APK around 860 KB
 (most of that is four protocol and archive jars: jsch, jcifs-ng, junrar, slf4j-api).
 
 The interface is bilingual — the `EN` / `中` pill on the right of the top bar switches it and the
@@ -15,8 +15,11 @@ choice is remembered; the first launch follows the system language. Three appear
 
 ## What it does
 
-- Browse internal storage, folders first, sorted by name / size / date / type, ascending or
-  descending; each folder row shows how many items are inside
+- Browse internal storage and memory cards (SD cards), folders first, sorted by name / size /
+  date / type, ascending or descending; each folder row shows how many items are inside. With
+  a card inserted, an "SD card" row sits at the top of internal storage — tap it to browse
+  the card; at the card root the same row turns into "Internal storage" to take you back.
+  Title, breadcrumb and tab follow the volume (`SD card 4013-9F87 › 书籍`)
 - **History**: folders you open are kept in a list, most recent first (up to 40), reachable from
   `⋮ → History` — one tap jumps back, and Clear history in the same dialog wipes it
 - **Sorting is remembered per folder**: change it in one folder and only that folder keeps it;
@@ -66,7 +69,7 @@ choice is remembered; the first launch follows the system language. Three appear
 - **Tappable breadcrumb**: every segment of the path line under the title jumps to that level
 - **Search**: file names in the current folder and its subfolders, results as you type, each result
   showing which subfolder it hides in. The "current / all storage" pill next to the box widens the
-  scope to the whole internal storage
+  scope to all storage (the whole card when you are on it, internal storage otherwise)
 - **Browse by type**: ⋮ → Browse by type lists every image, video, audio file, document or
   download on the phone, newest first. It asks the system media database instead of walking the
   tree, so tens of thousands of photos come back instantly; the entries are still real files, so
@@ -105,6 +108,23 @@ choice is remembered; the first launch follows the system language. Three appear
   session, and never touches the internet. Keeps running when you switch apps
 
 ## Version history
+
+### 1.8.3 (2027-01-02)
+
+**SD cards are visible at last: an "SD card" row sits at the top of internal storage — tap it to browse the card; at the card root the same row turns into "Internal storage" to take you back.**
+
+A Xiaohongshu user asked how to view the SD card. On a tablet with a card inserted, the app could read the card all along (pointing the debug path at it listed all 19 folders, Chinese names and item counts included) — but there was no way in from the UI: the app only knew one root, internal storage (/storage/emulated/0).
+
+- **Volume row**: at a storage root (internal storage or SD card) the top of the list offers the other volumes: "SD card / 4013-9F87 · tap to browse the card", or "Internal storage · tap to go back" when on the card. Hidden inside subfolders, in search, in selection mode and in Browse by type
+- **Title, breadcrumb and tab follow the volume**: on the card the title reads "SD card 4013-9F87" and the path starts at the volume root (`SD card 4013-9F87 › 书籍`) instead of `/ › storage › 4013-9F87`; the tab chip uses the short name "SD card"
+- **Search scope is per volume**: "All" means the whole card when you are on it and internal storage otherwise; the wording is now "all storage"
+- **Back works as at internal storage**: no back arrow at the card root, the system back key leaves the app; subfolders still step up
+- **Also fixed the first-launch permission banner on Android 8.x**: it said "All files access" (Android 11+ wording); on 8.x it now says "Storage permission", matching the dialog that actually appears
+- Cards are discovered through `getExternalFilesDirs` (cut at /Android/… to get the root) rather than `StorageVolume.getDirectory()` (API 30+); with no card, or an unreadable one, the row stays hidden
+
+**Measured on device** (Mi Pad 4, Android 8.1 / MIUI 10, card volume 4013-9F87): APK 881,505 B (860.8 KB), versionCode 18300. After a fresh install the "SD card" row sits at the top of internal storage; tapping it opens the card root (19 items; correct title/breadcrumb/tab); tapping 书籍 opens the 77-item folder (`SD card 4013-9F87 › 书籍 · 77 items`); back returns to the card root and a second back leaves the app; "Internal storage" on the card root taps back; light, dark and English screens checked on screen.
+
+**Known**: `⋮ → Browse by type` reads the system media library, which on Android 8.1 only covers internal storage — from the card, the categories still show the internal copy; browse the card by folder.
 
 ### 1.8.2 (2026-12-31)
 
@@ -553,6 +573,7 @@ adb shell am start -n cn.lanlan.sextant/.MainActivity --es page view --es path /
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page zip --es path /sdcard/x.zip \
   --ez selftest true --es pass your-password
 # tabs: --ez tab true opens three pages
+# memory card entry: --ez volopen true taps the "SD card" row on internal storage by itself
 # about page (--ez check true taps Check for updates once)
 adb shell am start -n cn.lanlan.sextant/.MainActivity --es page about --ez check true
 # about page scrolled to the bottom (MIUI blocks even input swipe, so the page scrolls itself)
